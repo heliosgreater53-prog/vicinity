@@ -11,3 +11,4 @@ foreach ($checks as $label => $sql) {
     $row = $pdo->query($sql)->fetch();
     echo ($row ? '  PASS' : '  FAIL') . ': ' . $label . PHP_EOL;
 }
+

@@ -15,8 +15,10 @@ class CommunityController extends Controller
 {
     public function index(Request $request): Response
     {
-        $communities    = [];
-        $communityPosts = [];
+        $communities        = [];
+        $communityPosts     = [];
+        $joinedCommunityIds = [];
+        $userId             = (int) (auth()->id() ?? 0);
 
         try {
             $communities = Community::hydrateAll(Community::query()->latest()->get());
@@ -24,19 +26,35 @@ class CommunityController extends Controller
             // graceful fallback
         }
 
-        try {
-            // Load all posts destined for group feeds, newest first
-            $communityPosts = Post::hydrateAll(
-                Post::where('feed', 'group')->latest()->limit(50)->get()
-            );
-        } catch (\Throwable $e) {
-            // graceful fallback — view shows placeholder content
+        if ($userId > 0) {
+            try {
+                $pdo  = Database::getInstance()->getPdo();
+                $stmt = $pdo->prepare(
+                    "SELECT community_id FROM community_members WHERE user_id = :uid"
+                );
+                $stmt->execute([':uid' => $userId]);
+                $joinedCommunityIds = array_map('intval', $stmt->fetchAll(\PDO::FETCH_COLUMN));
+
+                if (!empty($joinedCommunityIds)) {
+                    $communityPosts = Post::hydrateAll(
+                        Post::where('feed', 'group')
+                            ->whereIn('community_id', $joinedCommunityIds)
+                            ->latest()
+                            ->limit(50)
+                            ->get()
+                    );
+                }
+            } catch (\Throwable $e) {
+                // graceful fallback
+            }
         }
 
         return $this->view('community.index', [
-            'title'          => 'Neighborhood Communities – Vicinity',
-            'communities'    => $communities,
-            'communityPosts' => $communityPosts,
+            'title'              => 'Neighborhood Communities – Vicinity',
+            'communities'        => $communities,
+            'communityPosts'     => $communityPosts,
+            'joinedCommunityIds' => $joinedCommunityIds,
+            'myGroupsCount'      => count($joinedCommunityIds),
         ]);
     }
 

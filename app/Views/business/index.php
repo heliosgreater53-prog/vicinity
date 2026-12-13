@@ -36,13 +36,16 @@
                 <span class="directory-count"><?= count($businesses) ?> Business<?= count($businesses) !== 1 ? 'es' : '' ?> Found</span>
               </div>
               <div class="directory-filters">
-                <button class="filter-pill active">All</button>
-                <button class="filter-pill">Cafes & Dining</button>
-                <button class="filter-pill">Tech & Repairs</button>
-                <button class="filter-pill">Groceries & Retail</button>
-                <button class="filter-pill">Beauty & Wellness</button>
-                <button class="filter-pill">Fashion & Tailoring</button>
-                <button class="filter-pill">Sports & Fitness</button>
+                <div class="filters-toolbar">
+                  <input type="text" class="search-input" placeholder="Search businesses..." />
+                  <button class="filter-pill active">All</button>
+                  <button class="filter-pill">Cafes & Dining</button>
+                  <button class="filter-pill">Tech & Repairs</button>
+                  <button class="filter-pill">Groceries & Retail</button>
+                  <button class="filter-pill">Beauty & Wellness</button>
+                  <button class="filter-pill">Fashion & Tailoring</button>
+                  <button class="filter-pill">Sports & Fitness</button>
+                </div>
               </div>
             </div>
 
@@ -129,14 +132,70 @@
           </section>
         </div>
 
+<?php $this->section('styles'); ?>
+<style>
+  .directory-filters .filters-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 16px;
+  }
+  .directory-filters .search-input {
+    flex: 1;
+    max-width: 300px;
+    padding: 8px 14px 8px 36px;
+    border: 1px solid var(--border);
+    border-radius: var(--r-full);
+    font-size: 13px;
+    color: var(--text-1);
+    background: var(--surface);
+    transition: border-color var(--t-fast), box-shadow var(--t-fast);
+  }
+  .directory-filters .search-input:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-light);
+  }
+  .directory-filters .filter-pill {
+    padding: 8px 16px;
+    border: 1px solid var(--border);
+    border-radius: var(--r-full);
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text-2);
+    background: transparent;
+    cursor: pointer;
+    transition: all var(--t-fast);
+    white-space: nowrap;
+  }
+  .directory-filters .filter-pill.active {
+    border-color: var(--accent);
+    color: var(--accent);
+    background: var(--accent-light);
+  }
+  .directory-filters .filter-pill:hover:not(.active) {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+  .directory-filters .filter-pill:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+</style>
+<?php $this->endSection(); ?>
+
 <?php $this->section('scripts'); ?>
 <script>
-  // Directory Category Filter Pills & Search
+  // Directory Category Filter Pills & Search with real-time debounced filtering
   document.addEventListener("DOMContentLoaded", function () {
     const pills = document.querySelectorAll(".directory-filters .filter-pill");
     const cards = document.querySelectorAll(".business-grid .business-card");
     const countBadge = document.querySelector(".directory-count");
-    const searchInput = document.querySelector(".header-search input");
+    const searchInput = document.querySelector(".directory-filters .search-input");
+    const emptyState = document.querySelector(".business-grid > [style*='grid-column:1/-1']");
+
+    let debounceTimer = null;
 
     function filterDirectory() {
       const activePill = document.querySelector(".directory-filters .filter-pill.active");
@@ -144,6 +203,7 @@
       const query = searchInput ? searchInput.value.trim().toLowerCase() : "";
 
       let visibleCount = 0;
+      let hasVisible = false;
 
       cards.forEach((card) => {
         const badge = card.querySelector(".card-badge");
@@ -154,19 +214,28 @@
         const cardCategory = badge ? badge.textContent.trim().toLowerCase() : "";
         const textContent = `${title?.textContent || ""} ${desc?.textContent || ""} ${location?.textContent || ""}`.toLowerCase();
 
-        const matchesCategory = selectedCategory === "all" || cardCategory.includes(selectedCategory) || selectedCategory.includes(cardCategory);
+        const matchesCategory = selectedCategory === "all" || cardCategory === selectedCategory || cardCategory.includes(selectedCategory);
         const matchesQuery = !query || textContent.includes(query);
 
-        if (matchesCategory && matchesQuery) {
+        const show = matchesCategory && matchesQuery;
+
+        if (show) {
           card.style.display = "";
+          card.classList.remove("hidden-card");
           visibleCount++;
+          hasVisible = true;
         } else {
           card.style.display = "none";
+          card.classList.add("hidden-card");
         }
       });
 
       if (countBadge) {
         countBadge.textContent = `${visibleCount} Business${visibleCount === 1 ? "" : "es"} Found`;
+      }
+
+      if (emptyState) {
+        emptyState.style.display = hasVisible ? "none" : "block";
       }
     }
 
@@ -179,7 +248,10 @@
     });
 
     if (searchInput) {
-      searchInput.addEventListener("input", filterDirectory);
+      searchInput.addEventListener("input", function () {
+        clearTimeout(debounceTimer);
+        debounceTimer = setTimeout(filterDirectory, 150);
+      });
     }
   });
 </script>

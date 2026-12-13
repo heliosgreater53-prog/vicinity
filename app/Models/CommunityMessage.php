@@ -32,3 +32,4 @@ class CommunityMessage extends Model
         return User::find($this->user_id);
     }
 }
+

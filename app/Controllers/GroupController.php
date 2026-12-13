@@ -28,8 +28,7 @@ class GroupController extends Controller
 
     // ── GET /api/groups/mine ──────────────────────────────────────────────────
     /**
-     * Return communities the current user belongs to.
-     * Falls back to all communities if the user has no memberships.
+     * Return only communities the current user is a member or admin of.
      */
     public function mine(Request $request): Response
     {
@@ -42,10 +41,9 @@ class GroupController extends Controller
         try {
             $db = Database::getInstance();
 
-            // communities the user is a member of
             $rows = $db->getPdo()->prepare(
-                "SELECT c.id, c.name, c.category, c.description, c.members_count,
-                        cm.role
+                "SELECT c.id, c.name, c.category, c.description, c.privacy, c.banner,
+                        c.members_count, cm.role
                    FROM communities c
                    JOIN community_members cm ON cm.community_id = c.id
                   WHERE cm.user_id = :uid
@@ -54,16 +52,159 @@ class GroupController extends Controller
             $rows->execute([':uid' => $userId]);
             $result = $rows->fetchAll(\PDO::FETCH_ASSOC);
 
-            if (empty($result)) {
-                // Fallback: return all communities so the UI isn't empty
-                $result = $db->table('communities')->latest()->limit(10)->get();
-                foreach ($result as &$r) {
-                    $r['role'] = 'member';
-                }
-                unset($r);
+            return $this->json($result);
+        } catch (\Throwable $e) {
+            return $this->json(['error' => 'Server error'], 500);
+        }
+    }
+
+    // ── POST /api/groups/:id/join ─────────────────────────────────────────────
+    /**
+     * Join the authenticated user to a community and return its group posts.
+     */
+    public function join(Request $request, string|int $id): Response
+    {
+        if (!$this->guard()) {
+            return $this->json(['error' => 'Unauthorized'], 401);
+        }
+
+        $communityId = (int) $id;
+        $userId      = (int) auth()->id();
+
+        try {
+            $db  = Database::getInstance();
+            $pdo = $db->getPdo();
+
+            $community = $db->table('communities')->find($communityId);
+            if (!$community) {
+                return $this->json(['error' => 'Group not found'], 404);
             }
 
-            return $this->json($result);
+            // Check existing membership
+            $check = $pdo->prepare(
+                "SELECT id FROM community_members WHERE community_id = :cid AND user_id = :uid LIMIT 1"
+            );
+            $check->execute([':cid' => $communityId, ':uid' => $userId]);
+
+            if (!$check->fetchColumn()) {
+                $role = ((int) $community['user_id'] === $userId) ? 'admin' : 'member';
+                $db->table('community_members')->insert([
+                    'community_id' => $communityId,
+                    'user_id'      => $userId,
+                    'role'         => $role,
+                    'joined_at'    => now(),
+                ]);
+            }
+
+            // Recalculate and update accurate member count
+            $cntStmt = $pdo->prepare("SELECT COUNT(*) FROM community_members WHERE community_id = :cid");
+            $cntStmt->execute([':cid' => $communityId]);
+            $membersCount = (int) $cntStmt->fetchColumn();
+
+            $db->table('communities')
+                ->where('id', $communityId)
+                ->update(['members_count' => $membersCount]);
+
+            // Fetch group posts for this community (feed = 'group' only)
+            $postsStmt = $pdo->prepare(
+                "SELECT p.id, p.user_id, p.community_id, p.content, p.media_url,
+                        p.likes_count, p.comments_count, p.created_at,
+                        u.name AS author_name,
+                        c.name AS group_name
+                   FROM posts p
+                   LEFT JOIN users u ON u.id = p.user_id
+                   LEFT JOIN communities c ON c.id = p.community_id
+                  WHERE p.feed = 'group' AND p.community_id = :cid
+                  ORDER BY p.created_at DESC, p.id DESC
+                  LIMIT 50"
+            );
+            $postsStmt->execute([':cid' => $communityId]);
+            $rawPosts = $postsStmt->fetchAll(\PDO::FETCH_ASSOC);
+
+            $posts = array_map(function (array $p): array {
+                $authorName = $p['author_name'] ?: 'Community Member';
+                return [
+                    'id'             => (int) $p['id'],
+                    'user_id'        => (int) $p['user_id'],
+                    'community_id'   => (int) $p['community_id'],
+                    'author_name'    => $authorName,
+                    'initials'       => strtoupper(substr($authorName, 0, 2)),
+                    'group_name'     => $p['group_name'] ?: '',
+                    'content'        => $p['content'],
+                    'media_url'      => $p['media_url'],
+                    'likes_count'    => (int) ($p['likes_count'] ?? 0),
+                    'comments_count' => (int) ($p['comments_count'] ?? 0),
+                    'created_at'     => $p['created_at'],
+                    'formatted_date' => date('M j, Y', strtotime($p['created_at'])),
+                ];
+            }, $rawPosts);
+
+            // Total joined groups for current user
+            $myCntStmt = $pdo->prepare("SELECT COUNT(*) FROM community_members WHERE user_id = :uid");
+            $myCntStmt->execute([':uid' => $userId]);
+            $myGroupsCount = (int) $myCntStmt->fetchColumn();
+
+            return $this->json([
+                'ok'              => true,
+                'joined'          => true,
+                'community_id'    => $communityId,
+                'members_count'   => $membersCount,
+                'my_groups_count' => $myGroupsCount,
+                'posts'           => $posts,
+            ]);
+        } catch (\Throwable $e) {
+            return $this->json(['error' => 'Server error'], 500);
+        }
+    }
+
+    // ── POST /api/groups/:id/leave ────────────────────────────────────────────
+    /**
+     * Remove the authenticated user from a community.
+     */
+    public function leave(Request $request, string|int $id): Response
+    {
+        if (!$this->guard()) {
+            return $this->json(['error' => 'Unauthorized'], 401);
+        }
+
+        $communityId = (int) $id;
+        $userId      = (int) auth()->id();
+
+        try {
+            $db  = Database::getInstance();
+            $pdo = $db->getPdo();
+
+            $community = $db->table('communities')->find($communityId);
+            if (!$community) {
+                return $this->json(['error' => 'Group not found'], 404);
+            }
+
+            $del = $pdo->prepare(
+                "DELETE FROM community_members WHERE community_id = :cid AND user_id = :uid"
+            );
+            $del->execute([':cid' => $communityId, ':uid' => $userId]);
+
+            // Recalculate and update accurate member count
+            $cntStmt = $pdo->prepare("SELECT COUNT(*) FROM community_members WHERE community_id = :cid");
+            $cntStmt->execute([':cid' => $communityId]);
+            $membersCount = (int) $cntStmt->fetchColumn();
+
+            $db->table('communities')
+                ->where('id', $communityId)
+                ->update(['members_count' => $membersCount]);
+
+            // Total joined groups for current user
+            $myCntStmt = $pdo->prepare("SELECT COUNT(*) FROM community_members WHERE user_id = :uid");
+            $myCntStmt->execute([':uid' => $userId]);
+            $myGroupsCount = (int) $myCntStmt->fetchColumn();
+
+            return $this->json([
+                'ok'              => true,
+                'joined'          => false,
+                'community_id'    => $communityId,
+                'members_count'   => $membersCount,
+                'my_groups_count' => $myGroupsCount,
+            ]);
         } catch (\Throwable $e) {
             return $this->json(['error' => 'Server error'], 500);
         }
@@ -278,3 +419,4 @@ class GroupController extends Controller
         return date('M j', strtotime($datetime));
     }
 }
+

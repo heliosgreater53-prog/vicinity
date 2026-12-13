@@ -59,3 +59,4 @@ class CommunityMember extends Model
         }
     }
 }
+

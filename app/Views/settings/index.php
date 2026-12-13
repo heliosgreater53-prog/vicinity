@@ -523,7 +523,7 @@
               <i class="fa-solid fa-location-dot"></i>
             </div>
             <div class="community-details">
-              <h4><?= e($user->location ?? 'Surulere LGA, Lagos State') ?></h4>
+              <h4><?= e(method_exists($user, 'communityLabel') ? $user->communityLabel() : ($user->location ?? 'No community set')) ?></h4>
               <p>Your primary community for posts, events, and businesses</p>
             </div>
           </div>

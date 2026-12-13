@@ -38,6 +38,22 @@ try {
         }
     }
 
+    // 1b. Ensure columns exist on users table
+    $userColumnsToAdd = [
+        'handle' => "VARCHAR(50) NULL",
+        'phone'  => "VARCHAR(50) NULL",
+        'lga'    => "VARCHAR(100) NULL",
+    ];
+
+    $existingUserCols = $pdo->query("DESCRIBE users")->fetchAll(PDO::FETCH_COLUMN);
+
+    foreach ($userColumnsToAdd as $col => $definition) {
+        if (!in_array($col, $existingUserCols, true)) {
+            $pdo->exec("ALTER TABLE `users` ADD COLUMN `{$col}` {$definition}");
+            echo "Added user column: {$col}\n";
+        }
+    }
+
     // 2. Ensure default user exists
     $userStmt = $pdo->prepare("SELECT id FROM users WHERE email = ? LIMIT 1");
     $userStmt->execute(['john.doe@example.com']);

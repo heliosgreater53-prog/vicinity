@@ -67,19 +67,57 @@ class AuthController extends Controller
             session()->flash('errors', $errors);
             session()->flash('_old_name', $request->post('name'));
             session()->flash('_old_email', $request->post('email'));
+            session()->flash('_old_handle', $request->post('handle'));
+            session()->flash('_old_bio', $request->post('bio'));
+            session()->flash('_old_phone', $request->post('phone'));
+            session()->flash('_old_location', $request->post('location'));
+            session()->flash('_old_lga', $request->post('lga'));
             return $this->back();
         }
 
-        $user = User::create([
-            'name'     => $request->post('name'),
-            'email'    => $request->post('email'),
-            'password' => password_hash((string) $request->post('password'), PASSWORD_BCRYPT),
-        ]);
+        try {
+            $user = User::create([
+                'name'     => $request->post('name'),
+                'email'    => $request->post('email'),
+                'password' => password_hash((string) $request->post('password'), PASSWORD_BCRYPT),
+                'handle'   => $request->post('handle') ? strtolower($request->post('handle')) : null,
+                'bio'      => $request->post('bio') ?: null,
+                'phone'    => $request->post('phone') ?: null,
+                'location' => trim((string) ($request->post('location') ?? '')) ?: null,
+                'lga'      => trim((string) ($request->post('lga') ?? '')) ?: null,
+            ]);
 
-        auth()->login($user);
-        session()->flash('success', 'Welcome to Vicinity! Your account has been created.');
+            if (!$user) {
+                session()->flash('error', 'Failed to create account. Please try again.');
+                return $this->back();
+            }
 
-        return $this->redirect('/home');
+            auth()->login($user);
+            session()->flash('success', 'Welcome to Vicinity! Your account has been created.');
+
+            return $this->redirect('/home');
+        } catch (\Throwable $e) {
+            $errorMessage = $e->getMessage();
+            
+            // Check for specific database constraint violations
+            if (str_contains($errorMessage, 'Duplicate entry') || 
+                str_contains($errorMessage, 'UNIQUE constraint') ||
+                str_contains($errorMessage, 'unique_email') ||
+                str_contains($errorMessage, 'unique')) {
+                // Check if it's a duplicate email
+                if (str_contains($errorMessage, 'email')) {
+                    session()->flash('errors', ['email' => ['The email has already been taken.']]);
+                } else {
+                    session()->flash('error', 'The value you entered is already in use.');
+                }
+            } else {
+                // Log the actual error for debugging
+                error_log('Signup error: ' . $errorMessage);
+                session()->flash('error', 'An error occurred. Please try again.');
+            }
+            
+            return $this->back();
+        }
     }
 
     public function logout(): Response

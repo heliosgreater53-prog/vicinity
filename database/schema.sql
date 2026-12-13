@@ -12,9 +12,17 @@ CREATE TABLE IF NOT EXISTS `users` (
     `avatar` VARCHAR(255) NULL,
     `bio` TEXT NULL,
     `location` VARCHAR(150) NULL,
+    `handle` VARCHAR(50) NULL UNIQUE,
+    `phone` VARCHAR(50) NULL,
+    `lga` VARCHAR(100) NULL,
     `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Add missing columns to existing database (if table already exists)
+ALTER TABLE `users` ADD COLUMN IF NOT EXISTS `handle` VARCHAR(50) NULL UNIQUE AFTER `location`;
+ALTER TABLE `users` ADD COLUMN IF NOT EXISTS `phone` VARCHAR(50) NULL AFTER `handle`;
+ALTER TABLE `users` ADD COLUMN IF NOT EXISTS `lga` VARCHAR(100) NULL AFTER `phone`;
 
 -- Posts Table
 CREATE TABLE IF NOT EXISTS `posts` (

@@ -5,6 +5,143 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title><?= e($title ?? 'Vicinity – Your Community Connected') ?></title>
     <link rel="stylesheet" href="<?= asset('modern.css') ?>" />
+    <style>
+      .header-bottom {
+        position: relative;
+      }
+      .header-search-clear {
+        border: none;
+        background: transparent;
+        color: var(--text-3);
+        cursor: pointer;
+        padding: 2px 4px;
+        border-radius: var(--r-full);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 12px;
+        flex-shrink: 0;
+        transition: color var(--t-fast), background var(--t-fast);
+      }
+      .header-search-clear:hover {
+        color: var(--text-1);
+        background: var(--surface-3);
+      }
+      .search-suggest-dropdown {
+        position: absolute;
+        top: calc(100% + 8px);
+        left: 0;
+        right: 0;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--r-xl);
+        box-shadow: 0 16px 40px rgba(0, 0, 0, 0.14);
+        max-height: min(72vh, 520px);
+        overflow-y: auto;
+        z-index: 1200;
+        padding: 8px;
+      }
+      .search-suggest-dropdown[hidden] {
+        display: none;
+      }
+      .search-suggest-group + .search-suggest-group {
+        margin-top: 6px;
+        padding-top: 6px;
+        border-top: 1px solid var(--border-light);
+      }
+      .search-suggest-group-label {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 6px 10px 4px;
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: var(--text-3);
+      }
+      .search-suggest-item {
+        display: flex;
+        align-items: center;
+        gap: 11px;
+        padding: 8px 10px;
+        border-radius: var(--r-md);
+        text-decoration: none;
+        color: var(--text-1);
+        transition: background var(--t-fast);
+        cursor: pointer;
+      }
+      .search-suggest-item:hover,
+      .search-suggest-item.is-active {
+        background: var(--accent-light);
+      }
+      .search-suggest-icon {
+        width: 34px;
+        height: 34px;
+        border-radius: var(--r-md);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 14px;
+        flex-shrink: 0;
+      }
+      .search-suggest-icon.posts       { background: rgba(34, 197, 94, 0.14); color: #16a34a; }
+      .search-suggest-icon.businesses  { background: rgba(245, 158, 11, 0.15); color: #d97706; }
+      .search-suggest-icon.events      { background: rgba(139, 92, 246, 0.14); color: #7c3aed; }
+      .search-suggest-icon.communities { background: rgba(14, 165, 233, 0.14); color: #0284c7; }
+      .search-suggest-body {
+        flex: 1;
+        min-width: 0;
+      }
+      .search-suggest-title {
+        font-size: 13.5px;
+        font-weight: 600;
+        color: var(--text-1);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        line-height: 1.3;
+      }
+      .search-suggest-sub {
+        font-size: 12px;
+        color: var(--text-3);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        margin-top: 2px;
+      }
+      .search-suggest-arrow {
+        color: var(--text-3);
+        font-size: 11px;
+        opacity: 0;
+        transition: opacity var(--t-fast), transform var(--t-fast);
+        flex-shrink: 0;
+      }
+      .search-suggest-item:hover .search-suggest-arrow,
+      .search-suggest-item.is-active .search-suggest-arrow {
+        opacity: 1;
+        color: var(--accent);
+        transform: translateX(2px);
+      }
+      .search-match {
+        background: rgba(34, 197, 94, 0.22);
+        color: inherit;
+        border-radius: 3px;
+        padding: 0 2px;
+      }
+      .search-suggest-state {
+        padding: 18px 14px;
+        text-align: center;
+        color: var(--text-3);
+        font-size: 13px;
+      }
+      .search-highlight-target {
+        outline: 2.5px solid var(--accent);
+        outline-offset: 2px;
+        box-shadow: 0 0 0 6px var(--accent-light) !important;
+        transition: box-shadow 0.4s ease, outline-color 0.4s ease;
+      }
+    </style>
     <link
       rel="stylesheet"
       href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.3.1/css/all.min.css"
@@ -143,11 +280,25 @@
         </div>
       </div>
       <div class="header-bottom">
-        <form action="/businesses" method="GET" class="header-search">
+        <form action="/businesses" method="GET" class="header-search" id="headerSearchForm" autocomplete="off">
           <i class="fa-solid fa-magnifying-glass"></i>
-          <input type="text" name="q" placeholder="Search businesses, events, posts..." value="<?= e(request('q', '')) ?>" />
-          <p class="kbd-shortcut">/</p>
+          <input
+            type="text"
+            id="headerSearchInput"
+            name="q"
+            placeholder="Search posts, businesses, events, communities..."
+            value="<?= e(request('q', '')) ?>"
+            aria-label="Global search"
+            aria-autocomplete="list"
+            aria-expanded="false"
+            aria-controls="headerSearchDropdown"
+          />
+          <button type="button" class="header-search-clear" id="headerSearchClear" aria-label="Clear search" style="display:none;">
+            <i class="fa-solid fa-xmark"></i>
+          </button>
+          <p class="kbd-shortcut" id="headerSearchKbd">/</p>
         </form>
+        <div class="search-suggest-dropdown" id="headerSearchDropdown" role="listbox" hidden></div>
       </div>
     </header>
 
@@ -162,7 +313,7 @@
           </div>
           <div class="LGA-info">
             <p class="LGA-title">My Community</p>
-            <p class="LGA-name">Surulere LGA, Lagos State</p>
+            <p class="LGA-name"><?= e($currentUser ? $currentUser->communityLabel() : 'No community set') ?></p>
           </div>
         </div>
         <?php $currentUri = request()->uri(); ?>
@@ -251,7 +402,7 @@
           </div>
           <div class="LGA-info">
             <p class="LGA-title">My Community</p>
-            <p class="LGA-name">Surulere LGA, Lagos State</p>
+            <p class="LGA-name"><?= e($currentUser ? $currentUser->communityLabel() : 'No community set') ?></p>
           </div>
         </div>
 
@@ -415,6 +566,228 @@
         if (inputEl) inputEl.addEventListener('keydown', function (e) { if (e.key === 'Enter') sendMessage(); });
 
         renderContacts();
+      })();
+
+      // Header global live search suggestions
+      (function () {
+        var form     = document.getElementById("headerSearchForm");
+        var input    = document.getElementById("headerSearchInput");
+        var dropdown = document.getElementById("headerSearchDropdown");
+        var clearBtn = document.getElementById("headerSearchClear");
+        var kbdEl    = document.getElementById("headerSearchKbd");
+        var container = form ? form.closest(".header-bottom") : null;
+
+        if (!form || !input || !dropdown) return;
+
+        var debounceTimer = null;
+        var activeAbort   = null;
+        var activeIndex   = -1;
+        var lastQuery     = "";
+
+        var sections = [
+          { key: "posts",       label: "Posts",       icon: "fa-solid fa-newspaper" },
+          { key: "businesses",  label: "Businesses",  icon: "fa-solid fa-store" },
+          { key: "events",      label: "Events",      icon: "fa-solid fa-calendar-days" },
+          { key: "communities", label: "Communities", icon: "fa-solid fa-people-roof" }
+        ];
+
+        function escHtml(str) {
+          return String(str).replace(/[&<>"']/g, function (c) {
+            return ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" })[c];
+          });
+        }
+
+        function highlightMatch(text, query) {
+          var safe = escHtml(text);
+          if (!query) return safe;
+          var escapedQ = query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+          var re = new RegExp("(" + escapedQ + ")", "ig");
+          return safe.replace(re, '<mark class="search-match">$1</mark>');
+        }
+
+        function syncInputControls() {
+          var hasVal = input.value.trim().length > 0;
+          if (clearBtn) clearBtn.style.display = hasVal ? "flex" : "none";
+          if (kbdEl)    kbdEl.style.display    = hasVal ? "none" : "flex";
+        }
+
+        function hideDropdown() {
+          dropdown.hidden = true;
+          input.setAttribute("aria-expanded", "false");
+          activeIndex = -1;
+        }
+
+        function showDropdown() {
+          dropdown.hidden = false;
+          input.setAttribute("aria-expanded", "true");
+        }
+
+        function setActiveItem(idx) {
+          var items = dropdown.querySelectorAll(".search-suggest-item");
+          items.forEach(function (el) { el.classList.remove("is-active"); });
+          if (idx >= 0 && idx < items.length) {
+            activeIndex = idx;
+            items[idx].classList.add("is-active");
+            items[idx].scrollIntoView({ block: "nearest" });
+          } else {
+            activeIndex = -1;
+          }
+        }
+
+        function renderResults(data, query) {
+          var html = "";
+          var total = 0;
+
+          sections.forEach(function (sec) {
+            var list = Array.isArray(data[sec.key]) ? data[sec.key] : [];
+            if (list.length === 0) return;
+            total += list.length;
+
+            html += '<div class="search-suggest-group">';
+            html += '<div class="search-suggest-group-label"><span>' + sec.label + '</span><span>' + list.length + '</span></div>';
+
+            list.forEach(function (item) {
+              html += '<a class="search-suggest-item" role="option" href="' + escHtml(item.url) + '">' +
+                '<div class="search-suggest-icon ' + sec.key + '"><i class="' + sec.icon + '"></i></div>' +
+                '<div class="search-suggest-body">' +
+                  '<div class="search-suggest-title">' + highlightMatch(item.title || "", query) + '</div>' +
+                  (item.subtitle ? '<div class="search-suggest-sub">' + escHtml(item.subtitle) + '</div>' : '') +
+                '</div>' +
+                '<i class="fa-solid fa-arrow-right search-suggest-arrow"></i>' +
+              '</a>';
+            });
+
+            html += '</div>';
+          });
+
+          if (total === 0) {
+            dropdown.innerHTML = '<div class="search-suggest-state">No posts, businesses, events, or communities found for "<strong>' + escHtml(query) + '</strong>"</div>';
+          } else {
+            dropdown.innerHTML = html;
+          }
+
+          activeIndex = -1;
+          showDropdown();
+        }
+
+        async function fetchSuggestions(query) {
+          if (activeAbort) activeAbort.abort();
+          activeAbort = new AbortController();
+
+          dropdown.innerHTML = '<div class="search-suggest-state"><i class="fa-solid fa-spinner fa-spin"></i> Searching…</div>';
+          showDropdown();
+
+          try {
+            var res = await fetch("/api/search?q=" + encodeURIComponent(query), {
+              credentials: "same-origin",
+              signal: activeAbort.signal
+            });
+            if (!res.ok) {
+              hideDropdown();
+              return;
+            }
+            var data = await res.json();
+            if (input.value.trim() !== query) return;
+            renderResults(data, query);
+          } catch (err) {
+            if (err && err.name === "AbortError") return;
+            hideDropdown();
+          }
+        }
+
+        input.addEventListener("input", function () {
+          syncInputControls();
+          var query = input.value.trim();
+
+          clearTimeout(debounceTimer);
+          if (query.length <= 1) {
+            if (activeAbort) activeAbort.abort();
+            lastQuery = "";
+            hideDropdown();
+            return;
+          }
+
+          debounceTimer = setTimeout(function () {
+            lastQuery = query;
+            fetchSuggestions(query);
+          }, 180);
+        });
+
+        input.addEventListener("focus", function () {
+          var query = input.value.trim();
+          if (query.length > 1) {
+            if (query === lastQuery && dropdown.innerHTML.trim() !== "") {
+              showDropdown();
+            } else {
+              lastQuery = query;
+              fetchSuggestions(query);
+            }
+          }
+        });
+
+        input.addEventListener("keydown", function (e) {
+          if (dropdown.hidden) return;
+          var items = dropdown.querySelectorAll(".search-suggest-item");
+
+          if (e.key === "ArrowDown") {
+            e.preventDefault();
+            if (items.length > 0) setActiveItem((activeIndex + 1) % items.length);
+          } else if (e.key === "ArrowUp") {
+            e.preventDefault();
+            if (items.length > 0) setActiveItem(activeIndex <= 0 ? items.length - 1 : activeIndex - 1);
+          } else if (e.key === "Enter" && activeIndex >= 0 && items[activeIndex]) {
+            e.preventDefault();
+            window.location.href = items[activeIndex].getAttribute("href");
+          } else if (e.key === "Escape") {
+            hideDropdown();
+          }
+        });
+
+        if (clearBtn) {
+          clearBtn.addEventListener("click", function () {
+            input.value = "";
+            lastQuery = "";
+            syncInputControls();
+            hideDropdown();
+            input.focus();
+          });
+        }
+
+        document.addEventListener("click", function (e) {
+          if (container && !container.contains(e.target)) {
+            hideDropdown();
+          }
+        });
+
+        // '/' keyboard shortcut focuses the header search bar
+        document.addEventListener("keydown", function (e) {
+          if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey) return;
+          var tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : "";
+          if (tag === "input" || tag === "textarea" || tag === "select" || e.target.isContentEditable) return;
+          e.preventDefault();
+          input.focus();
+          input.select();
+        });
+
+        syncInputControls();
+
+        // Deep-link highlight for ?post= or ?event= targets from search suggestions
+        var params = new URLSearchParams(window.location.search);
+        var postParam  = params.get("post");
+        var eventParam = params.get("event");
+        var targetEl = null;
+        if (postParam) {
+          targetEl = document.getElementById("post-" + postParam);
+        } else if (eventParam) {
+          targetEl = document.getElementById("event-" + eventParam);
+        }
+        if (targetEl && !window.location.pathname.startsWith("/community")) {
+          setTimeout(function () {
+            targetEl.scrollIntoView({ behavior: "smooth", block: "center" });
+            targetEl.classList.add("search-highlight-target");
+            setTimeout(function () { targetEl.classList.remove("search-highlight-target"); }, 2600);
+          }, 80);
+        }
       })();
 
       // Mobile sidebar toggle

@@ -58,3 +58,4 @@ try {
 } catch (Exception $e) { echo "seed: " . $e->getMessage() . "\n"; }
 
 echo "\nMigration complete!\n";
+

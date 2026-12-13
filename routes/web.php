@@ -14,6 +14,7 @@ use App\Controllers\NotificationController;
 use App\Controllers\PageController;
 use App\Controllers\PostController;
 use App\Controllers\SavedController;
+use App\Controllers\SearchController;
 use App\Controllers\SettingsController;
 use App\Middleware\AuthMiddleware;
 use App\Middleware\CsrfMiddleware;
@@ -71,6 +72,12 @@ $router->get('/businesses/:id', [BusinessController::class, 'detail'])
     ->name('businesses.detail');
 
 // -----------------------------------------------------------------------------
+// Global Search API (JSON)
+// -----------------------------------------------------------------------------
+$router->get('/api/search', [SearchController::class, 'suggest'])
+    ->middleware('AuthMiddleware');
+
+// -----------------------------------------------------------------------------
 // Group API (JSON) – literal-path routes MUST come before /:id wildcard
 // -----------------------------------------------------------------------------
 $router->get('/api/groups/mine', [GroupController::class, 'mine'])
@@ -84,6 +91,12 @@ $router->get('/api/groups/:id/members', [GroupController::class, 'members'])
 $router->get('/api/groups/:id/messages', [GroupController::class, 'messages'])
     ->middleware('AuthMiddleware');
 $router->post('/api/groups/:id/messages', [GroupController::class, 'sendMessage'])
+    ->middleware('AuthMiddleware')
+    ->middleware('CsrfMiddleware');
+$router->post('/api/groups/:id/join', [GroupController::class, 'join'])
+    ->middleware('AuthMiddleware')
+    ->middleware('CsrfMiddleware');
+$router->post('/api/groups/:id/leave', [GroupController::class, 'leave'])
     ->middleware('AuthMiddleware')
     ->middleware('CsrfMiddleware');
 

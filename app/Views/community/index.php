@@ -4,6 +4,295 @@
 
 <?php $this->section('styles'); ?>
 <style>
+/* ── Community Layout Widths ─────────────────────────────────────────── */
+.community-content {
+  max-width: 1260px;
+  margin: 0 auto;
+  padding: 24px 20px;
+}
+#tab-feed {
+  max-width: 780px;
+  margin: 0 auto;
+}
+#tab-my-groups,
+#tab-invitations {
+  max-width: 900px;
+  margin: 0 auto;
+}
+
+/* ── Discover Header, Search & Filters ───────────────────────────────── */
+.discover-top-bar {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+.discover-top-bar .pane-header {
+  margin-bottom: 0;
+}
+.discover-toolbar {
+  background: var(--surface);
+  border: 1px solid var(--border-light);
+  border-radius: var(--r-xl);
+  padding: 14px 16px;
+  margin-bottom: 20px;
+  box-shadow: var(--shadow-xs);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.discover-toolbar-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.discover-search-wrap {
+  position: relative;
+  flex: 1 1 260px;
+  max-width: 400px;
+}
+.discover-search-icon {
+  position: absolute;
+  left: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--text-muted);
+  font-size: 13px;
+  pointer-events: none;
+}
+.discover-search-input {
+  width: 100%;
+  padding: 9px 36px 9px 38px;
+  border: 1.5px solid var(--border);
+  border-radius: var(--r-full);
+  font-size: 13.5px;
+  color: var(--text-1);
+  background: var(--surface-2);
+  transition: border-color var(--t-fast), box-shadow var(--t-fast), background var(--t-fast);
+  font-family: inherit;
+}
+.discover-search-input:focus {
+  outline: none;
+  border-color: var(--accent);
+  background: var(--surface);
+  box-shadow: 0 0 0 3px var(--accent-light);
+}
+.discover-search-clear {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  border-radius: var(--r-full);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.discover-search-clear:hover {
+  background: var(--surface-3);
+  color: var(--text-1);
+}
+.discover-filters {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 0;
+}
+.discover-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-full);
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-2);
+  background: var(--surface);
+  cursor: pointer;
+  transition: all var(--t-fast);
+  white-space: nowrap;
+}
+.discover-pill.active {
+  border-color: var(--accent);
+  color: var(--accent-dark);
+  background: var(--accent-light);
+  font-weight: 600;
+}
+.discover-pill:hover:not(.active) {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--surface-2);
+}
+.discover-pill:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.discover-results-count {
+  color: var(--text-3);
+  font-size: 12.5px;
+  font-weight: 500;
+  margin: 0;
+  white-space: nowrap;
+}
+.discover-empty {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 32vh;
+  padding: 2rem;
+  text-align: center;
+  color: var(--text-3);
+}
+
+.discover-empty i {
+  font-size: 2rem;
+  color: var(--text-muted);
+  margin-bottom: 1rem;
+  opacity: 0.5;
+}
+
+.discover-empty p {
+  margin: 0 0 .5rem;
+  color: var(--text-2);
+  font-size: 1rem;
+  line-height: 1.6;
+  max-width: 340px;
+}
+
+.discover-empty p:first-of-type {
+  font-weight: 600;
+  font-size: 1.1rem;
+  color: var(--text-1);
+  margin-bottom: .5rem;
+}
+
+.discover-empty a {
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: none;
+  padding: .65rem 1.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--r-full);
+  background: transparent;
+  margin-top: .75rem;
+  font-size: .9rem;
+  transition: all var(--t-fast);
+}
+
+.discover-empty a:hover {
+  background: var(--surface-2);
+  border-color: var(--accent);
+}
+
+.discover-empty a:active {
+  transform: scale(.97);
+}
+
+.discover-empty a i {
+  font-size: .8rem;
+}
+
+/* ── 5-Column Group Cards Grid ───────────────────────────────────────── */
+.group-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 14px;
+}
+@media (max-width: 1150px) {
+  .group-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 820px) {
+  .group-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 520px) {
+  .group-grid { grid-template-columns: 1fr; }
+}
+.group-grid .group-banner {
+  height: 112px;
+}
+.group-grid .group-category {
+  top: 8px;
+  left: 8px;
+  font-size: 10px;
+  padding: 3px 8px;
+}
+.group-grid .group-card-body {
+  padding: 13px 14px 14px;
+}
+.group-grid .group-title {
+  font-size: 14.5px;
+  line-height: 1.3;
+  margin-bottom: 5px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.group-grid .group-meta {
+  font-size: 11.5px;
+  margin-bottom: 8px;
+}
+.group-grid .group-desc {
+  font-size: 12.5px;
+  line-height: 1.45;
+  margin-bottom: 12px;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.group-grid .btn-join {
+  padding: 8px 12px;
+  font-size: 12.5px;
+}
+.btn-join.is-joined {
+  background: var(--surface-2);
+  border-color: var(--border);
+  color: var(--text-2);
+}
+.btn-join.is-joined:hover {
+  background: rgba(239, 68, 68, 0.1);
+  border-color: #ef4444;
+  color: #dc2626;
+}
+.btn-join:disabled {
+  opacity: .65;
+  cursor: wait;
+}
+.btn-leave-group {
+  font-size: .78rem;
+  padding: .4rem .75rem;
+  border-radius: var(--r-md);
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-weight: 600;
+  cursor: pointer;
+  transition: all .15s;
+}
+.btn-leave-group:hover {
+  background: rgba(239, 68, 68, 0.1);
+  border-color: #ef4444;
+  color: #dc2626;
+}
+
 /* ── Group Pane Overlay ──────────────────────────────────────────── */
 .group-pane-overlay {
   position: fixed;
@@ -304,7 +593,8 @@
     </div>
     <div class="community-brand-text">
       <h3>Communities</h3>
-      <p>Surulere Hub</p>
+      <?php $sidebarUser = auth()->user(); ?>
+      <p><?= e($sidebarUser ? $sidebarUser->communityLabel() : 'Your Neighborhood') ?></p>
     </div>
   </div>
 
@@ -317,7 +607,7 @@
   </a>
   <a href="#my-groups" class="tab-nav" data-tab="my-groups">
     <i class="fa-solid fa-users"></i> My Groups
-    <span class="notif-count">3</span>
+    <span class="notif-count" id="myGroupsCount"><?= (int) ($myGroupsCount ?? 0) ?></span>
   </a>
   <a href="#invitations" class="tab-nav" data-tab="invitations">
     <i class="fa-solid fa-envelope-open-text"></i> Invitations
@@ -360,12 +650,15 @@
     </div>
 
     <!-- Feed Posts -->
-    <div class="posts">
+    <div class="posts" id="groupFeedPosts">
       <?php if (!empty($communityPosts)): ?>
         <?php foreach ($communityPosts as $post): ?>
           <?php $postAuthor = $post->user(); ?>
           <?php $postGroup  = $post->community(); ?>
-          <article class="post">
+          <article class="post"
+                   id="post-<?= (int) $post->id ?>"
+                   data-post-id="<?= (int) $post->id ?>"
+                   data-community-id="<?= (int) ($post->community_id ?? 0) ?>">
             <div class="post-header">
               <div class="post-user-info">
                 <div class="post-profile">
@@ -413,145 +706,127 @@
             </div>
           </article>
         <?php endforeach; ?>
-      <?php else: ?>
-        <!-- Post 1 -->
-        <article class="post">
-          <div class="post-header">
-            <div class="post-user-info">
-              <div class="post-profile" style="background-color: #2b7a78">
-                <p class="profile-initials">BT</p>
-              </div>
-              <div class="post-info">
-                <p class="name">
-                  Babatunde Adeleke
-                  <span class="community-group-badge">
-                    <i class="fa-solid fa-users"></i> Bode Thomas Security Watch
-                  </span>
-                </p>
-                <p class="post-meta">Surulere Central &bull; 1 hour ago</p>
-              </div>
-            </div>
-            <span class="post-tag">Security Update</span>
-          </div>
-          <div class="post-content">
-            <p class="post-text">
-              Good evening members. The new solar streetlights on
-              Alaka-Bode Thomas connector road are now fully operational.
-              Patrol schedules for this week have been posted in the group
-              files section. Stay alert and stay safe!
-            </p>
-          </div>
-          <div class="post-actions">
-            <button class="post-action-btn">
-              <i class="fa-regular fa-thumbs-up"></i>
-              <span>34 Likes</span>
-            </button>
-            <button class="post-action-btn">
-              <i class="fa-regular fa-comment"></i>
-              <span>12 Comments</span>
-            </button>
-            <button class="post-action-btn">
-              <i class="fa-solid fa-share-nodes"></i>
-              <span>Share</span>
-            </button>
-          </div>
-        </article>
-
-        <!-- Post 2 with Image -->
-        <article class="post">
-          <div class="post-header">
-            <div class="post-user-info">
-              <div class="post-profile" style="background-color: #e07a5f">
-                <p class="profile-initials">KO</p>
-              </div>
-              <div class="post-info">
-                <p class="name">
-                  Kehinde Osoba
-                  <span class="community-group-badge">
-                    <i class="fa-solid fa-users"></i> Surulere Tech Enthusiasts
-                  </span>
-                </p>
-                <p class="post-meta">Adeniran Ogunsanya &bull; 3 hours ago</p>
-              </div>
-            </div>
-            <span class="post-tag">Meetup</span>
-          </div>
-          <div class="post-content">
-            <p class="post-text">
-              Recap from our Saturday frontend pair-programming session at
-              GreenBite Cafe! We covered modern CSS Grid and state
-              management. Huge shoutout to everyone who made it. Next
-              workshop is in two weeks! 💻🚀
-            </p>
-            <div class="post-image">
-              <img
-                src="https://images.unsplash.com/photo-1531482615713-2afd69097998?auto=format&fit=crop&w=1000&q=80"
-                alt="Tech Workshop"
-              />
-            </div>
-          </div>
-          <div class="post-actions">
-            <button class="post-action-btn">
-              <i class="fa-regular fa-thumbs-up"></i>
-              <span>58 Likes</span>
-            </button>
-            <button class="post-action-btn">
-              <i class="fa-regular fa-comment"></i>
-              <span>19 Comments</span>
-            </button>
-            <button class="post-action-btn">
-              <i class="fa-solid fa-share-nodes"></i>
-              <span>Share</span>
-            </button>
-          </div>
-        </article>
       <?php endif; ?>
+
+      <div class="discover-empty" id="groupFeedEmpty" <?= !empty($communityPosts) ? 'style="display:none;"' : '' ?>>
+        <i class="fa-solid fa-comments"></i>
+        <p>No group posts to show yet</p>
+        <p style="font-size:.9rem;color:var(--text-3);">Join a group in Discover to see its posts here, or post an update to one of your groups.</p>
+      </div>
     </div>
   </section>
 
   <!-- 2. DISCOVER TAB -->
   <section id="tab-discover" class="community-tab-pane">
-    <div class="pane-header">
-      <h2>Discover Groups</h2>
-      <p class="pane-subtitle">
-        Find and join active communities tailored to your interests in Surulere
-      </p>
-    </div>
-
-    <div class="pane-actions">
+    <div class="discover-top-bar">
+      <div class="pane-header">
+        <h2>Discover Groups</h2>
+        <p class="pane-subtitle">
+          Find and join active communities tailored to your interests in Surulere
+        </p>
+      </div>
       <a href="/community/create" class="btn-create-group">
         <i class="fa-solid fa-plus"></i> Create Group
       </a>
     </div>
 
-    <div class="group-grid">
+    <!-- Search + Filter bar -->
+    <div class="discover-toolbar">
+      <div class="discover-toolbar-top">
+        <div class="discover-search-wrap">
+          <i class="fa-solid fa-magnifying-glass discover-search-icon"></i>
+          <input
+            type="text"
+            id="discoverSearch"
+            class="discover-search-input"
+            placeholder="Search groups by name, category or description…"
+            autocomplete="off"
+          />
+          <button type="button" class="discover-search-clear" id="discoverClear" aria-label="Clear search" style="display:none;">
+            <i class="fa-solid fa-xmark"></i>
+          </button>
+        </div>
+        <p class="discover-results-count" id="discoverCount"><?= count($communities) ?> group<?= count($communities) === 1 ? '' : 's' ?> available</p>
+      </div>
+
+      <div class="discover-filters" id="discoverFilters" role="group" aria-label="Filter by category">
+        <button type="button" class="discover-pill active" data-filter="all">All</button>
+        <button type="button" class="discover-pill" data-filter="Sports & Fitness" data-slug="sports"><i class="fa-solid fa-dumbbell"></i> Sports &amp; Fitness</button>
+        <button type="button" class="discover-pill" data-filter="Business & Trade" data-slug="business"><i class="fa-solid fa-briefcase"></i> Business &amp; Trade</button>
+        <button type="button" class="discover-pill" data-filter="Environment" data-slug="environment"><i class="fa-solid fa-leaf"></i> Environment</button>
+        <button type="button" class="discover-pill" data-filter="Arts & Culture" data-slug="arts"><i class="fa-solid fa-palette"></i> Arts &amp; Culture</button>
+        <button type="button" class="discover-pill" data-filter="Technology" data-slug="tech"><i class="fa-solid fa-laptop-code"></i> Technology</button>
+        <button type="button" class="discover-pill" data-filter="Health" data-slug="health"><i class="fa-solid fa-heart-pulse"></i> Health</button>
+        <button type="button" class="discover-pill" data-filter="Education" data-slug="education"><i class="fa-solid fa-graduation-cap"></i> Education</button>
+      </div>
+    </div>
+
+    <?php
+      $categoryLabels = [
+        'sports'      => 'Sports & Fitness',
+        'business'    => 'Business & Trade',
+        'environment' => 'Environment',
+        'arts'        => 'Arts & Culture',
+        'food'        => 'Food & Cooking',
+        'tech'        => 'Technology',
+        'education'   => 'Education',
+        'health'      => 'Health',
+        'security'    => 'Security & Safety',
+        'faith'       => 'Faith & Spirituality',
+        'hobby'       => 'Hobbies & Interests',
+        'other'       => 'Other',
+      ];
+      $joinedSet = array_flip(array_map('intval', $joinedCommunityIds ?? []));
+    ?>
+
+    <div class="group-grid" id="discoverGrid">
       <?php if (!empty($communities)): ?>
         <?php foreach ($communities as $c): ?>
-          <div class="group-card">
+          <?php
+            $cid      = (int) $c->id;
+            $isJoined = isset($joinedSet[$cid]);
+            $rawCat   = (string) ($c->category ?? '');
+            $catLabel = $categoryLabels[strtolower($rawCat)] ?? $rawCat;
+          ?>
+          <div class="group-card"
+               data-gid="<?= $cid ?>"
+               data-name="<?= e(strtolower($c->name)) ?>"
+               data-category="<?= e(strtolower($rawCat)) ?>"
+               data-category-label="<?= e(strtolower($catLabel)) ?>"
+               data-desc="<?= e(strtolower($c->description ?? '')) ?>">
             <div class="group-banner">
               <img
                 src="<?= e($c->banner ?: 'https://images.unsplash.com/photo-1522071820081-009f0129c71c?auto=format&fit=crop&w=800&q=80') ?>"
                 alt="<?= e($c->name) ?>"
               />
-              <span class="group-category"><?= e($c->category) ?></span>
+              <span class="group-category"><?= e($catLabel) ?></span>
             </div>
             <div class="group-card-body">
               <h3 class="group-title"><?= e($c->name) ?></h3>
               <p class="group-meta">
-                <i class="fa-solid fa-users"></i> <?= (int)($c->members_count ?? 1) ?> members &bull; <?= e(ucfirst($c->privacy ?? 'public')) ?>
+                <i class="fa-solid fa-users"></i>
+                <span class="group-member-num"><?= (int) ($c->members_count ?? 1) ?></span> members &bull; <?= e(ucfirst($c->privacy ?? 'public')) ?>
               </p>
               <p class="group-desc">
                 <?= e($c->description ?? 'A welcoming neighborhood circle in Surulere.') ?>
               </p>
-              <button class="btn-join">
-                <i class="fa-solid fa-user-plus"></i> Join Group
+              <button
+                type="button"
+                class="btn-join<?= $isJoined ? ' is-joined' : '' ?>"
+                data-gid="<?= $cid ?>"
+                data-joined="<?= $isJoined ? '1' : '0' ?>">
+                <?php if ($isJoined): ?>
+                  <i class="fa-solid fa-right-from-bracket"></i> Leave Group
+                <?php else: ?>
+                  <i class="fa-solid fa-user-plus"></i> Join Group
+                <?php endif; ?>
               </button>
             </div>
           </div>
         <?php endforeach; ?>
       <?php else: ?>
         <!-- Group 1 -->
-        <div class="group-card">
+        <div class="group-card" data-name="surulere runners fitness club" data-category="Sports & Fitness" data-desc="weekend 5k and 10k morning jogs around national stadium nutrition tips and fitness challenges">
           <div class="group-banner">
             <img
               src="https://images.unsplash.com/photo-1517649763962-0c623266ddc0?auto=format&fit=crop&w=800&q=80"
@@ -575,7 +850,7 @@
         </div>
 
         <!-- Group 2 -->
-        <div class="group-card">
+        <div class="group-card" data-name="surulere entrepreneurs network" data-category="Business & Trade" data-desc="collaboration networking cross-promotions business resources local shop owners freelancers">
           <div class="group-banner">
             <img
               src="https://images.unsplash.com/photo-1497215728101-856f4ea42174?auto=format&fit=crop&w=800&q=80"
@@ -599,7 +874,7 @@
         </div>
 
         <!-- Group 3 -->
-        <div class="group-card">
+        <div class="group-card" data-name="clean green surulere initiative" data-category="Environment" data-desc="neighborhood tree planting community drainage clearing drives urban gardening enthusiasts">
           <div class="group-banner">
             <img
               src="https://images.unsplash.com/photo-1416879595882-3373a0480b5b?auto=format&fit=crop&w=800&q=80"
@@ -623,7 +898,7 @@
         </div>
 
         <!-- Group 4 -->
-        <div class="group-card">
+        <div class="group-card" data-name="surulere book literature club" data-category="Arts & Culture" data-desc="monthly book reviews african contemporary fiction discussions creative writing exchange">
           <div class="group-banner">
             <img
               src="https://images.unsplash.com/photo-1544717305-2782549b5136?auto=format&fit=crop&w=800&q=80"
@@ -646,6 +921,15 @@
           </div>
         </div>
       <?php endif; ?>
+
+      <!-- Empty state (shown by JS when no results match) -->
+      <div class="discover-empty" id="discoverEmpty" style="display:none;">
+        <i class="fa-solid fa-magnifying-glass" style="font-size:2rem;color:var(--text-3);margin-bottom:.75rem;"></i>
+        <p>No groups match "<span id="discoverEmptyTerm"></span>".</p>
+        <a href="/community/create" class="btn-create-group" style="margin-top:.75rem;">
+          <i class="fa-solid fa-plus"></i> Create this group
+        </a>
+      </div>
     </div>
   </section>
 
@@ -817,12 +1101,37 @@
       });
     });
 
+    const urlParams = new URLSearchParams(window.location.search);
+    const targetGroupId = urlParams.get("group");
+    const targetPostId  = urlParams.get("post");
+
     const currentHash = window.location.hash.replace("#", "");
-    if (currentHash) {
+    const initialTab = targetGroupId ? "discover" : (targetPostId ? "feed" : currentHash);
+    if (initialTab) {
       const matchingLink = document.querySelector(
-        `.community-sidebar .tab-nav[data-tab="${currentHash}"]`
+        `.community-sidebar .tab-nav[data-tab="${initialTab}"]`
       );
       if (matchingLink) matchingLink.click();
+    }
+
+    if (targetGroupId) {
+      const card = document.querySelector(`#discoverGrid .group-card[data-gid="${targetGroupId}"]`);
+      if (card) {
+        setTimeout(() => {
+          card.scrollIntoView({ behavior: "smooth", block: "center" });
+          card.classList.add("search-highlight-target");
+          setTimeout(() => card.classList.remove("search-highlight-target"), 2600);
+        }, 80);
+      }
+    } else if (targetPostId) {
+      const postEl = document.getElementById(`post-${targetPostId}`);
+      if (postEl) {
+        setTimeout(() => {
+          postEl.scrollIntoView({ behavior: "smooth", block: "center" });
+          postEl.classList.add("search-highlight-target");
+          setTimeout(() => postEl.classList.remove("search-highlight-target"), 2600);
+        }, 80);
+      }
     }
   });
 
@@ -838,7 +1147,11 @@
     const chatMessages = document.getElementById('chatMessages');
     const chatInput    = document.getElementById('chatInput');
     const sendBtn      = document.getElementById('chatSendBtn');
-    const myGroupsList = document.getElementById('myGroupsList');
+    const myGroupsList  = document.getElementById('myGroupsList');
+    const myGroupsCount = document.getElementById('myGroupsCount');
+    const discoverGrid  = document.getElementById('discoverGrid');
+    const groupFeedEl   = document.getElementById('groupFeedPosts');
+    const groupFeedEmpty = document.getElementById('groupFeedEmpty');
 
     let currentGroupId  = null;
     let lastMessageId   = 0;
@@ -856,6 +1169,179 @@
     }
     function cap(s) { return s ? s.charAt(0).toUpperCase() + s.slice(1) : ''; }
 
+    function updateMyGroupsCounter(count) {
+      if (!myGroupsCount) return;
+      myGroupsCount.textContent = String(Math.max(0, parseInt(count, 10) || 0));
+    }
+
+    function syncFeedEmptyState() {
+      if (!groupFeedEl || !groupFeedEmpty) return;
+      const hasPosts = groupFeedEl.querySelectorAll('article.post').length > 0;
+      groupFeedEmpty.style.display = hasPosts ? 'none' : '';
+    }
+
+    function buildPostElement(post) {
+      const article = document.createElement('article');
+      article.className = 'post';
+      article.dataset.postId = String(post.id);
+      article.dataset.communityId = String(post.community_id);
+
+      const formattedContent = esc(post.content || '').replace(/\r?\n/g, '<br>');
+      const mediaHtml = post.media_url
+        ? `<div class="post-image"><img src="${esc(post.media_url)}" alt="Post image" /></div>`
+        : '';
+      const groupBadge = post.group_name
+        ? `<span class="community-group-badge"><i class="fa-solid fa-users"></i> ${esc(post.group_name)}</span>`
+        : '';
+
+      article.innerHTML = `
+        <div class="post-header">
+          <div class="post-user-info">
+            <div class="post-profile">
+              <p class="profile-initials">${esc(post.initials || 'U')}</p>
+            </div>
+            <div class="post-info">
+              <p class="name">
+                ${esc(post.author_name || 'Community Member')}
+                ${groupBadge}
+              </p>
+              <p class="post-meta">${esc(post.formatted_date || '')}</p>
+            </div>
+          </div>
+          <div class="post-menu">
+            <button class="post-menu-btn" aria-label="Post options">
+              <i class="fa-solid fa-ellipsis"></i>
+            </button>
+          </div>
+        </div>
+        <div class="post-content">
+          <p class="post-text">${formattedContent}</p>
+          ${mediaHtml}
+        </div>
+        <div class="post-actions">
+          <button class="post-action-btn">
+            <i class="fa-regular fa-thumbs-up"></i>
+            <span>${parseInt(post.likes_count, 10) || 0} Likes</span>
+          </button>
+          <button class="post-action-btn">
+            <i class="fa-regular fa-comment"></i>
+            <span>${parseInt(post.comments_count, 10) || 0} Comments</span>
+          </button>
+          <button class="post-action-btn">
+            <i class="fa-solid fa-share-nodes"></i>
+            <span>Share</span>
+          </button>
+        </div>
+      `;
+      return article;
+    }
+
+    function syncDiscoverCard(gid, joined, membersCount) {
+      if (!discoverGrid) return;
+      const card = discoverGrid.querySelector(`.group-card[data-gid="${gid}"]`);
+      if (!card) return;
+
+      const btn = card.querySelector('.btn-join');
+      if (btn) {
+        btn.dataset.joined = joined ? '1' : '0';
+        btn.classList.toggle('is-joined', joined);
+        btn.innerHTML = joined
+          ? '<i class="fa-solid fa-right-from-bracket"></i> Leave Group'
+          : '<i class="fa-solid fa-user-plus"></i> Join Group';
+      }
+
+      if (typeof membersCount === 'number') {
+        const numEl = card.querySelector('.group-member-num');
+        if (numEl) numEl.textContent = String(membersCount);
+      }
+    }
+
+    async function joinGroup(gid, triggerBtn) {
+      if (triggerBtn) triggerBtn.disabled = true;
+      try {
+        const res = await fetch(`/api/groups/${gid}/join`, {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: {
+            'Content-Type': 'application/x-www-form-urlencoded',
+            'X-CSRF-TOKEN': csrfToken,
+          },
+          body: `_csrf_token=${encodeURIComponent(csrfToken)}`,
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) return;
+
+        syncDiscoverCard(gid, true, data.members_count);
+        updateMyGroupsCounter(data.my_groups_count);
+
+        // Instantly add this group's posts to the group feed
+        if (groupFeedEl && Array.isArray(data.posts)) {
+          // Iterate backwards so newest post ends up at the top when prepended
+          for (let i = data.posts.length - 1; i >= 0; i--) {
+            const p = data.posts[i];
+            if (!groupFeedEl.querySelector(`article.post[data-post-id="${p.id}"]`)) {
+              groupFeedEl.prepend(buildPostElement(p));
+            }
+          }
+          syncFeedEmptyState();
+        }
+
+        await loadMyGroups();
+      } catch (err) {
+        console.warn('joinGroup error', err);
+      } finally {
+        if (triggerBtn) triggerBtn.disabled = false;
+      }
+    }
+
+    async function leaveGroup(gid, triggerBtn) {
+      if (triggerBtn) triggerBtn.disabled = true;
+      try {
+        const res = await fetch(`/api/groups/${gid}/leave`, {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: {
+            'Content-Type': 'application/x-www-form-urlencoded',
+            'X-CSRF-TOKEN': csrfToken,
+          },
+          body: `_csrf_token=${encodeURIComponent(csrfToken)}`,
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) return;
+
+        syncDiscoverCard(gid, false, data.members_count);
+        updateMyGroupsCounter(data.my_groups_count);
+
+        // Instantly remove all posts belonging to this group from the group feed
+        if (groupFeedEl) {
+          groupFeedEl.querySelectorAll(`article.post[data-community-id="${gid}"]`)
+            .forEach(el => el.remove());
+          syncFeedEmptyState();
+        }
+
+        await loadMyGroups();
+      } catch (err) {
+        console.warn('leaveGroup error', err);
+      } finally {
+        if (triggerBtn) triggerBtn.disabled = false;
+      }
+    }
+
+    // Wire Discover Join / Leave buttons via delegation
+    if (discoverGrid) {
+      discoverGrid.addEventListener('click', (e) => {
+        const btn = e.target.closest('.btn-join[data-gid]');
+        if (!btn) return;
+        const gid = btn.dataset.gid;
+        if (!gid) return;
+        if (btn.dataset.joined === '1') {
+          leaveGroup(gid, btn);
+        } else {
+          joinGroup(gid, btn);
+        }
+      });
+    }
+
     // ── Load My Groups ─────────────────────────────────────────────────
     async function loadMyGroups() {
       try {
@@ -863,14 +1349,28 @@
         const data = await res.json();
         if (!myGroupsList) return;
 
-        if (!Array.isArray(data) || data.length === 0) {
-          myGroupsList.innerHTML = '<p style="color:var(--text-3);font-size:.88rem;padding:.75rem .5rem;">No groups yet. <a href="/community/create" style="color:var(--accent);">Create one!</a></p>';
+        if (!Array.isArray(data)) {
+          myGroupsList.innerHTML = '<p style="color:var(--text-3);font-size:.88rem;padding:.75rem .5rem;">Could not load groups.</p>';
+          return;
+        }
+
+        updateMyGroupsCounter(data.length);
+
+        if (data.length === 0) {
+          myGroupsList.innerHTML = '<p style="color:var(--text-3);font-size:.88rem;padding:.75rem .5rem;">You have not joined any groups yet. Browse <a href="#discover" class="js-go-discover" style="color:var(--accent);font-weight:600;">Discover</a> or <a href="/community/create" style="color:var(--accent);font-weight:600;">create a group</a>!</p>';
+          const goDiscover = myGroupsList.querySelector('.js-go-discover');
+          if (goDiscover) {
+            goDiscover.addEventListener('click', (ev) => {
+              ev.preventDefault();
+              document.querySelector('.community-sidebar .tab-nav[data-tab="discover"]')?.click();
+            });
+          }
           return;
         }
 
         const colors = ['#2b7a78','#e07a5f','#36a036','#6d597a','#e27d60','#1a6b8a'];
         myGroupsList.innerHTML = data.map((g, i) => `
-          <div class="my-group-item" style="display:flex;align-items:center;gap:.75rem;padding:.7rem .5rem;border-radius:var(--r-md);" data-gid="${g.id}">
+          <div class="my-group-item" style="display:flex;align-items:center;gap:.75rem;padding:.75rem .9rem;border-radius:var(--r-lg);" data-gid="${g.id}">
             <div class="my-group-icon" style="background-color:${colors[i % colors.length]};width:42px;height:42px;border-radius:var(--r-md);display:flex;align-items:center;justify-content:center;color:#fff;font-size:1rem;flex-shrink:0;">
               <i class="fa-solid fa-users"></i>
             </div>
@@ -878,17 +1378,29 @@
               <h4 style="font-size:.9rem;font-weight:600;margin:0 0 .15rem;color:var(--text-1);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(g.name)}</h4>
               <p style="font-size:.75rem;color:var(--text-3);margin:0;">
                 <span class="role-pill ${g.role || 'member'}">${cap(g.role || 'member')}</span>
-                &bull; ${parseInt(g.members_count) || 1} members
+                &bull; ${parseInt(g.members_count, 10) || 1} members
               </p>
             </div>
-            <button class="btn-open-group" data-gid="${g.id}" style="font-size:.78rem;padding:.4rem .85rem;">Visit Group</button>
+            <div style="display:flex;align-items:center;gap:.5rem;flex-shrink:0;">
+              <button type="button" class="btn-open-group" data-gid="${g.id}" style="font-size:.78rem;padding:.4rem .85rem;">Visit Group</button>
+              <button type="button" class="btn-leave-group" data-leave-gid="${g.id}">Leave Group</button>
+            </div>
           </div>
         `).join('');
 
-        myGroupsList.querySelectorAll('[data-gid]').forEach(el => {
+        myGroupsList.querySelectorAll('.my-group-item[data-gid]').forEach(el => {
           el.addEventListener('click', e => {
-            const gid = e.currentTarget.dataset.gid || e.target.closest('[data-gid]')?.dataset.gid;
+            if (e.target.closest('[data-leave-gid]')) return;
+            const gid = e.currentTarget.dataset.gid;
             if (gid) openGroup(gid);
+          });
+        });
+
+        myGroupsList.querySelectorAll('[data-leave-gid]').forEach(btn => {
+          btn.addEventListener('click', e => {
+            e.stopPropagation();
+            const gid = btn.getAttribute('data-leave-gid');
+            if (gid) leaveGroup(gid, btn);
           });
         });
       } catch (err) {
@@ -1076,6 +1588,111 @@
 
     // ── Boot ───────────────────────────────────────────────────────────
     loadMyGroups();
+  })();
+
+  // ── Discover Tab Filtering ──────────────────────────────────────────
+  (function () {
+    const searchInput  = document.getElementById('discoverSearch');
+    const clearBtn     = document.getElementById('discoverClear');
+    const pills        = document.querySelectorAll('#discoverFilters .discover-pill');
+    const grid         = document.getElementById('discoverGrid');
+    const countEl      = document.getElementById('discoverCount');
+    const emptyEl      = document.getElementById('discoverEmpty');
+    const emptyTermEl  = document.getElementById('discoverEmptyTerm');
+
+    let debounceTimer = null;
+
+    function filterGroups() {
+      const activePill = document.querySelector('#discoverFilters .discover-pill.active');
+      const selectedCategory = (activePill ? activePill.getAttribute('data-filter') : 'all').toLowerCase();
+      const selectedSlug     = (activePill ? (activePill.getAttribute('data-slug') || '') : '').toLowerCase();
+      const activeLabel      = activePill ? activePill.textContent.trim() : '';
+      const query = searchInput ? searchInput.value.trim().toLowerCase() : '';
+
+      const cards = grid ? grid.querySelectorAll('.group-card') : [];
+      let visibleCount = 0;
+      let hasVisible = false;
+
+      cards.forEach((card) => {
+        const name          = (card.getAttribute('data-name') || '').toLowerCase();
+        const category      = (card.getAttribute('data-category') || '').toLowerCase();
+        const categoryLabel = (card.getAttribute('data-category-label') || category).toLowerCase();
+        const desc          = (card.getAttribute('data-desc') || '').toLowerCase();
+
+        const matchesCategory = selectedCategory === 'all'
+          || category === selectedCategory
+          || categoryLabel === selectedCategory
+          || (selectedSlug && (category === selectedSlug || categoryLabel === selectedSlug));
+        const matchesQuery = !query
+          || name.includes(query)
+          || desc.includes(query)
+          || category.includes(query)
+          || categoryLabel.includes(query);
+
+        const show = matchesCategory && matchesQuery;
+
+        if (show) {
+          card.style.display = '';
+          card.classList.remove('hidden-card');
+          visibleCount++;
+          hasVisible = true;
+        } else {
+          card.style.display = 'none';
+          card.classList.add('hidden-card');
+        }
+      });
+
+      if (countEl) {
+        if (visibleCount > 0) {
+          countEl.textContent = `${visibleCount} group${visibleCount === 1 ? '' : 's'} found`;
+          countEl.style.display = '';
+        } else {
+          countEl.style.display = 'none';
+        }
+      }
+
+      if (emptyEl) {
+        if (!hasVisible) {
+          emptyTermEl.textContent = query || activeLabel;
+          emptyEl.style.display = '';
+        } else {
+          emptyEl.style.display = 'none';
+        }
+      }
+    }
+
+    pills.forEach((pill) => {
+      pill.addEventListener('click', function () {
+        pills.forEach((p) => p.classList.remove('active'));
+        pill.classList.add('active');
+        filterGroups();
+      });
+    });
+
+    if (searchInput) {
+      searchInput.addEventListener('input', function () {
+        clearTimeout(debounceTimer);
+        debounceTimer = setTimeout(filterGroups, 150);
+
+        // Show/hide clear button
+        if (clearBtn) {
+          if (searchInput.value.trim().length > 0) {
+            clearBtn.style.display = 'flex';
+          } else {
+            clearBtn.style.display = 'none';
+          }
+        }
+      });
+    }
+
+    if (clearBtn) {
+      clearBtn.addEventListener('click', function () {
+        searchInput.value = '';
+        clearBtn.style.display = 'none';
+        filterGroups();
+        searchInput.focus();
+      });
+    }
   })();
 </script>
 <?php $this->endSection(); ?>

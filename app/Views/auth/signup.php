@@ -80,6 +80,11 @@
                       class="field-input"
                       required
                     />
+                    <?php if ($handleErrors = session()->getFlash('errors')): ?>
+                      <?php if (isset($handleErrors['handle'])): ?>
+                        <p class="field-error" style="color:#fca5a5;margin-top:.25rem;font-size:.8rem;"><?= e($handleErrors['handle']) ?></p>
+                      <?php endif; ?>
+                    <?php endif; ?>
                   </div>
                   <p class="field-hint">Your unique community identifier</p>
                 </div>
@@ -96,6 +101,11 @@
                       class="field-input"
                       required
                     />
+                    <?php if ($nameErrors = session()->getFlash('errors')): ?>
+                      <?php if (isset($nameErrors['name'])): ?>
+                        <p class="field-error" style="color:#fca5a5;margin-top:.25rem;font-size:.8rem;"><?= e($nameErrors['name']) ?></p>
+                      <?php endif; ?>
+                    <?php endif; ?>
                   </div>
                 </div>
               </div>
@@ -132,6 +142,11 @@
                       class="field-input"
                       required
                     />
+                    <?php if ($emailErrors = session()->getFlash('errors')): ?>
+                      <?php if (isset($emailErrors['email'])): ?>
+                        <p class="field-error" style="color:#fca5a5;margin-top:.25rem;font-size:.8rem;"><?= e($emailErrors['email']) ?></p>
+                      <?php endif; ?>
+                    <?php endif; ?>
                   </div>
                 </div>
                 <div class="form-group">
@@ -198,6 +213,11 @@
                       class="field-input"
                       required
                     />
+                    <?php if ($passwordErrors = session()->getFlash('errors')): ?>
+                      <?php if (isset($passwordErrors['password'])): ?>
+                        <p class="field-error" style="color:#fca5a5;margin-top:.25rem;font-size:.8rem;"><?= e($passwordErrors['password']) ?></p>
+                      <?php endif; ?>
+                    <?php endif; ?>
                   </div>
                   <p class="field-hint">At least 8 characters with one number</p>
                 </div>
@@ -213,6 +233,11 @@
                       class="field-input"
                       required
                     />
+                    <?php if ($passwordErrors = session()->getFlash('errors')): ?>
+                      <?php if (isset($passwordErrors['password_confirmation'])): ?>
+                        <p class="field-error" style="color:#fca5a5;margin-top:.25rem;font-size:.8rem;"><?= e($passwordErrors['password_confirmation']) ?></p>
+                      <?php endif; ?>
+                    <?php endif; ?>
                   </div>
                 </div>
               </div>

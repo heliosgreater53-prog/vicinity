@@ -58,7 +58,7 @@
 
               <?php if (!empty($events)): ?>
                 <?php foreach ($events as $index => $e): ?>
-                  <div class="event-card featured">
+                  <div class="event-card featured" id="event-<?= (int) $e->id ?>" data-event-id="<?= (int) $e->id ?>">
                     <div class="event-card-thumb">
                       <img
                         src="<?= e($e->banner ?: ($index % 2 === 0 ? 'https://images.unsplash.com/photo-1461896836934-ffe607ba8211?auto=format&fit=crop&w=800&q=80' : 'https://images.unsplash.com/photo-1555244162-803834f70033?auto=format&fit=crop&w=800&q=80')) ?>"
