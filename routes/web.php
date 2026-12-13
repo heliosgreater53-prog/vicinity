@@ -100,6 +100,34 @@ $router->post('/api/groups/:id/leave', [GroupController::class, 'leave'])
     ->middleware('AuthMiddleware')
     ->middleware('CsrfMiddleware');
 
+// Group moderation & invitations (JSON)
+$router->post('/api/groups/:id/members/:uid/mute', [GroupController::class, 'muteMember'])
+    ->middleware('AuthMiddleware')
+    ->middleware('CsrfMiddleware');
+$router->post('/api/groups/:id/members/:uid/unmute', [GroupController::class, 'unmuteMember'])
+    ->middleware('AuthMiddleware')
+    ->middleware('CsrfMiddleware');
+$router->post('/api/groups/:id/members/:uid/ban', [GroupController::class, 'banMember'])
+    ->middleware('AuthMiddleware')
+    ->middleware('CsrfMiddleware');
+$router->post('/api/groups/:id/members/:uid/unban', [GroupController::class, 'unbanMember'])
+    ->middleware('AuthMiddleware')
+    ->middleware('CsrfMiddleware');
+$router->get('/api/groups/:id/invite-candidates', [GroupController::class, 'inviteCandidates'])
+    ->middleware('AuthMiddleware');
+$router->post('/api/groups/:id/invite', [GroupController::class, 'invite'])
+    ->middleware('AuthMiddleware')
+    ->middleware('CsrfMiddleware');
+
+$router->get('/api/invitations', [GroupController::class, 'invitations'])
+    ->middleware('AuthMiddleware');
+$router->post('/api/invitations/:id/accept', [GroupController::class, 'acceptInvitation'])
+    ->middleware('AuthMiddleware')
+    ->middleware('CsrfMiddleware');
+$router->post('/api/invitations/:id/decline', [GroupController::class, 'declineInvitation'])
+    ->middleware('AuthMiddleware')
+    ->middleware('CsrfMiddleware');
+
 // -----------------------------------------------------------------------------
 // Communities / Neighborhood Groups
 // -----------------------------------------------------------------------------
@@ -138,6 +166,22 @@ $router->post('/posts', [PostController::class, 'store'])
     ->middleware('AuthMiddleware')
     ->middleware('CsrfMiddleware')
     ->name('posts.store');
+
+// Post Interactions API (JSON)
+$router->get('/api/posts/:id/comments', [PostController::class, 'comments'])
+    ->middleware('AuthMiddleware');
+$router->post('/api/posts/:id/comments', [PostController::class, 'storeComment'])
+    ->middleware('AuthMiddleware')
+    ->middleware('CsrfMiddleware');
+$router->post('/api/posts/:id/react', [PostController::class, 'react'])
+    ->middleware('AuthMiddleware')
+    ->middleware('CsrfMiddleware');
+$router->post('/api/posts/:id/pin', [PostController::class, 'togglePin'])
+    ->middleware('AuthMiddleware')
+    ->middleware('CsrfMiddleware');
+$router->post('/api/posts/:id/report', [PostController::class, 'report'])
+    ->middleware('AuthMiddleware')
+    ->middleware('CsrfMiddleware');
 
 // -----------------------------------------------------------------------------
 // User Profile, Saved & Notifications

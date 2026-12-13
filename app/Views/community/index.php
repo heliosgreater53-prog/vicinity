@@ -293,6 +293,295 @@
   color: #dc2626;
 }
 
+/* ── Group Moderation, Muted Composer & Invite Overlay ───────────────── */
+.group-pane-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 1.25rem;
+  flex-wrap: wrap;
+}
+.group-pane-topbar .group-pane-close {
+  margin-bottom: 0;
+}
+.btn-invite-open {
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
+  padding: .55rem 1.05rem;
+  border-radius: var(--r-md);
+  border: none;
+  background: var(--accent);
+  color: #fff;
+  font-size: .88rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background .15s, transform .1s;
+}
+.btn-invite-open:hover { background: var(--accent-dark); }
+.btn-invite-open:active { transform: scale(.97); }
+
+.member-row {
+  flex-wrap: wrap;
+}
+.member-actions {
+  display: flex;
+  align-items: center;
+  gap: .35rem;
+  margin-left: auto;
+}
+.btn-mod {
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: .7rem;
+  font-weight: 600;
+  padding: .24rem .52rem;
+  border-radius: var(--r-sm);
+  cursor: pointer;
+  transition: all .15s;
+  display: inline-flex;
+  align-items: center;
+  gap: .25rem;
+}
+.btn-mod.btn-mute:hover {
+  border-color: #f59e0b;
+  background: rgba(245, 158, 11, 0.12);
+  color: #b45309;
+}
+.btn-mod.btn-mute.is-muted {
+  border-color: #f59e0b;
+  background: rgba(245, 158, 11, 0.15);
+  color: #b45309;
+}
+.btn-mod.btn-ban:hover,
+.btn-mod.btn-unban:hover {
+  border-color: #ef4444;
+  background: rgba(239, 68, 68, 0.12);
+  color: #dc2626;
+}
+.btn-mod.btn-unban {
+  border-color: var(--accent);
+  background: var(--accent-light);
+  color: var(--accent-dark);
+}
+.btn-mod.btn-unban:hover {
+  border-color: var(--accent-dark);
+  background: var(--accent);
+  color: #fff;
+}
+.muted-badge {
+  font-size: .66rem;
+  font-weight: 700;
+  padding: .12rem .42rem;
+  border-radius: var(--r-full);
+  background: rgba(245, 158, 11, 0.16);
+  color: #b45309;
+  text-transform: uppercase;
+}
+.banned-section {
+  border-top: 1px solid var(--border-light);
+  padding: .75rem 1rem .9rem;
+  background: var(--surface-2);
+}
+.banned-section-title {
+  font-size: .72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .05em;
+  color: var(--text-3);
+  margin: 0 0 .5rem;
+  display: flex;
+  align-items: center;
+  gap: .4rem;
+}
+.chat-muted-banner {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  padding: .6rem 1rem;
+  background: rgba(245, 158, 11, 0.14);
+  border-top: 1px solid rgba(245, 158, 11, 0.3);
+  color: #b45309;
+  font-size: .82rem;
+  font-weight: 600;
+}
+.chat-composer.is-muted {
+  background: var(--surface-3);
+  opacity: .72;
+}
+.chat-composer.is-muted .chat-input {
+  background: var(--surface-2);
+  cursor: not-allowed;
+  color: var(--text-3);
+}
+
+/* Invite Users Modal Overlay */
+.invite-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.55);
+  backdrop-filter: blur(4px);
+  z-index: 550;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+.invite-modal-backdrop[hidden] {
+  display: none;
+}
+.invite-modal {
+  width: 100%;
+  max-width: 480px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-xl);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.25);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  max-height: 80vh;
+}
+.invite-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 1rem 1.25rem;
+  border-bottom: 1px solid var(--border-light);
+}
+.invite-modal-header h3 {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--text-1);
+}
+.invite-modal-close {
+  border: none;
+  background: var(--surface-2);
+  color: var(--text-2);
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.invite-modal-close:hover {
+  background: var(--surface-3);
+  color: var(--text-1);
+}
+.invite-search-box {
+  position: relative;
+  padding: .85rem 1.25rem;
+  border-bottom: 1px solid var(--border-light);
+}
+.invite-search-box i {
+  position: absolute;
+  left: 2.1rem;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--text-3);
+  font-size: .85rem;
+  pointer-events: none;
+}
+.invite-search-box input {
+  width: 100%;
+  padding: .6rem .9rem .6rem 2.3rem;
+  border: 1.5px solid var(--border);
+  border-radius: var(--r-full);
+  background: var(--surface-2);
+  color: var(--text-1);
+  font-size: .88rem;
+  font-family: inherit;
+}
+.invite-search-box input:focus {
+  outline: none;
+  border-color: var(--accent);
+  background: var(--surface);
+}
+.invite-users-list {
+  padding: .6rem .9rem;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: .35rem;
+}
+.invite-user-row {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  padding: .55rem .5rem;
+  border-radius: var(--r-md);
+}
+.invite-user-row:hover {
+  background: var(--surface-2);
+}
+.invite-user-info {
+  flex: 1;
+  min-width: 0;
+}
+.invite-user-name {
+  font-size: .88rem;
+  font-weight: 600;
+  color: var(--text-1);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.invite-user-handle {
+  font-size: .75rem;
+  color: var(--text-3);
+}
+.btn-send-invite {
+  padding: .38rem .85rem;
+  border-radius: var(--r-md);
+  border: none;
+  background: var(--accent);
+  color: #fff;
+  font-size: .78rem;
+  font-weight: 600;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background .15s;
+}
+.btn-send-invite:hover { background: var(--accent-dark); }
+.btn-send-invite:disabled {
+  background: var(--surface-3);
+  color: var(--text-3);
+  cursor: default;
+}
+
+/* Toast Notification */
+.vicinity-toast-container {
+  position: fixed;
+  top: 1rem;
+  right: 1rem;
+  z-index: 9999;
+  display: flex;
+  flex-direction: column;
+  gap: .5rem;
+  pointer-events: none;
+}
+.vicinity-toast {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: .65rem;
+  padding: .85rem 1.25rem;
+  border-radius: 10px;
+  color: #fff;
+  font-weight: 600;
+  font-size: .9rem;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.22);
+  max-width: 380px;
+  animation: paneFadeIn .2s ease;
+}
+.vicinity-toast.error   { background: hsl(0, 72%, 45%); }
+.vicinity-toast.success { background: hsl(140, 62%, 35%); }
+
 /* ── Group Pane Overlay ──────────────────────────────────────────── */
 .group-pane-overlay {
   position: fixed;
@@ -611,7 +900,7 @@
   </a>
   <a href="#invitations" class="tab-nav" data-tab="invitations">
     <i class="fa-solid fa-envelope-open-text"></i> Invitations
-    <span class="notif-count">2</span>
+    <span class="notif-count" id="invitationsCount"><?= (int) ($pendingInvitationsCount ?? 0) ?></span>
   </a>
 
   <a href="/community/create" class="create-post" style="border: none; margin-top: 10px; text-decoration: none; display: flex; align-items: center; justify-content: center; gap: 8px;">
@@ -962,62 +1251,9 @@
       </p>
     </div>
 
-    <div class="invitations-list">
-      <!-- Invitation 1 -->
-      <div class="invitation-card">
-        <div class="invitation-avatar" style="background-color: #6d597a">
-          <i class="fa-solid fa-futbol"></i>
-        </div>
-        <div class="invitation-body">
-          <div class="invitation-header">
-            <h4>Surulere Football Fanatics</h4>
-            <span class="invitation-time">2 days ago</span>
-          </div>
-          <p class="invitation-text">
-            <strong>Tunde Balogun</strong> invited you to join this group.
-          </p>
-          <p class="invitation-desc">
-            Weekly matches, stadium meetups, Premier League banter, and local tournaments.
-          </p>
-          <p class="invitation-members">
-            <i class="fa-solid fa-user-group"></i> 194 members &bull; 8 mutual connections
-          </p>
-          <div class="invitation-actions">
-            <button class="btn-accept">
-              <i class="fa-solid fa-check"></i> Accept Invitation
-            </button>
-            <button class="btn-decline">Decline</button>
-          </div>
-        </div>
-      </div>
-
-      <!-- Invitation 2 -->
-      <div class="invitation-card">
-        <div class="invitation-avatar" style="background-color: #e27d60">
-          <i class="fa-solid fa-utensils"></i>
-        </div>
-        <div class="invitation-body">
-          <div class="invitation-header">
-            <h4>Surulere Foodies &amp; Home Chefs</h4>
-            <span class="invitation-time">Yesterday</span>
-          </div>
-          <p class="invitation-text">
-            <strong>Chidinma Okoro</strong> invited you to join this group.
-          </p>
-          <p class="invitation-desc">
-            Sharing secret local recipes, honest restaurant reviews, and
-            weekend potlucks across Surulere.
-          </p>
-          <p class="invitation-members">
-            <i class="fa-solid fa-user-group"></i> 325 members &bull; 14 mutual connections
-          </p>
-          <div class="invitation-actions">
-            <button class="btn-accept">
-              <i class="fa-solid fa-check"></i> Accept Invitation
-            </button>
-            <button class="btn-decline">Decline</button>
-          </div>
-        </div>
+    <div class="invitations-list" id="invitationsList">
+      <div class="groups-loading" id="invitationsLoading">
+        <i class="fa-solid fa-spinner fa-spin"></i> Loading invitations...
       </div>
     </div>
   </section>
@@ -1026,9 +1262,14 @@
 <!-- ── Group Page Pane (dynamic overlay, no reload) ──────────────── -->
 <div class="group-pane-overlay" id="groupPaneOverlay" style="display:none;" aria-hidden="true">
   <div class="group-pane">
-    <button class="group-pane-close" id="closePaneBtn" aria-label="Back to communities">
-      <i class="fa-solid fa-arrow-left"></i> Back to Communities
-    </button>
+    <div class="group-pane-topbar">
+      <button class="group-pane-close" id="closePaneBtn" aria-label="Back to communities">
+        <i class="fa-solid fa-arrow-left"></i> Back to Communities
+      </button>
+      <button type="button" class="btn-invite-open" id="openInviteOverlayBtn" style="display:none;">
+        <i class="fa-solid fa-user-plus"></i> Invite Users
+      </button>
+    </div>
 
     <div class="group-pane-body">
       <!-- LEFT CARD: Group info + Members -->
@@ -1044,6 +1285,12 @@
         <div class="members-list" id="panelMembersList">
           <div class="members-loading"><i class="fa-solid fa-spinner fa-spin"></i></div>
         </div>
+        <div class="banned-section" id="panelBannedSection" style="display:none;">
+          <p class="banned-section-title">
+            <i class="fa-solid fa-ban"></i> Banned Users
+          </p>
+          <div id="panelBannedList"></div>
+        </div>
       </div>
 
       <!-- RIGHT CARD: Chat -->
@@ -1057,7 +1304,11 @@
         <div class="chat-messages" id="chatMessages">
           <div class="chat-empty">No messages yet. Be the first to say hello! 👋</div>
         </div>
-        <div class="chat-composer">
+        <div class="chat-muted-banner" id="chatMutedBanner" style="display:none;">
+          <i class="fa-solid fa-volume-xmark"></i>
+          <span>You have been muted by the group admin. You can view messages, but cannot send messages.</span>
+        </div>
+        <div class="chat-composer" id="chatComposer">
           <input
             type="text"
             class="chat-input"
@@ -1074,6 +1325,33 @@
     </div>
   </div>
 </div>
+
+<!-- ── Invite Users Modal Overlay ──────────────────────────────────── -->
+<div class="invite-modal-backdrop" id="inviteModalOverlay" hidden>
+  <div class="invite-modal" role="dialog" aria-modal="true" aria-labelledby="inviteModalTitle">
+    <div class="invite-modal-header">
+      <h3 id="inviteModalTitle">Invite Users to Group</h3>
+      <button type="button" class="invite-modal-close" id="closeInviteModalBtn" aria-label="Close">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+    </div>
+    <div class="invite-search-box">
+      <i class="fa-solid fa-magnifying-glass"></i>
+      <input
+        type="text"
+        id="inviteUserSearch"
+        placeholder="Search users by name, handle or email..."
+        autocomplete="off"
+      />
+    </div>
+    <div class="invite-users-list" id="inviteCandidatesList">
+      <div class="members-loading"><i class="fa-solid fa-spinner fa-spin"></i></div>
+    </div>
+  </div>
+</div>
+
+<!-- ── Toast Container ─────────────────────────────────────────────── -->
+<div class="vicinity-toast-container" id="vicinityToastContainer" aria-live="polite"></div>
 
 <?php $this->section('scripts'); ?>
 <script>
@@ -1147,17 +1425,33 @@
     const chatMessages = document.getElementById('chatMessages');
     const chatInput    = document.getElementById('chatInput');
     const sendBtn      = document.getElementById('chatSendBtn');
-    const myGroupsList  = document.getElementById('myGroupsList');
-    const myGroupsCount = document.getElementById('myGroupsCount');
-    const discoverGrid  = document.getElementById('discoverGrid');
-    const groupFeedEl   = document.getElementById('groupFeedPosts');
-    const groupFeedEmpty = document.getElementById('groupFeedEmpty');
+    const myGroupsList         = document.getElementById('myGroupsList');
+    const myGroupsCount        = document.getElementById('myGroupsCount');
+    const discoverGrid         = document.getElementById('discoverGrid');
+    const groupFeedEl          = document.getElementById('groupFeedPosts');
+    const groupFeedEmpty       = document.getElementById('groupFeedEmpty');
+    const openInviteBtn        = document.getElementById('openInviteOverlayBtn');
+    const bannedSection        = document.getElementById('panelBannedSection');
+    const bannedList           = document.getElementById('panelBannedList');
+    const chatMutedBanner      = document.getElementById('chatMutedBanner');
+    const chatComposer         = document.getElementById('chatComposer');
+    const inviteModalOverlay   = document.getElementById('inviteModalOverlay');
+    const closeInviteModalBtn  = document.getElementById('closeInviteModalBtn');
+    const inviteModalTitle     = document.getElementById('inviteModalTitle');
+    const inviteUserSearch     = document.getElementById('inviteUserSearch');
+    const inviteCandidatesList = document.getElementById('inviteCandidatesList');
+    const invitationsListEl    = document.getElementById('invitationsList');
+    const invitationsCountEl   = document.getElementById('invitationsCount');
+    const toastContainer       = document.getElementById('vicinityToastContainer');
 
     let currentGroupId  = null;
+    let currentIsAdmin  = false;
+    let currentIsMuted  = false;
     let lastMessageId   = 0;
     let pollTimer       = null;
     let memberTimer     = null;
     let heartTimer      = null;
+    let inviteSearchTimer = null;
     const meId          = <?= (int)(auth()->id() ?? 0) ?>;
     const csrfToken     = '<?= csrf_token() ?>';
 
@@ -1168,6 +1462,52 @@
       );
     }
     function cap(s) { return s ? s.charAt(0).toUpperCase() + s.slice(1) : ''; }
+
+    function showToast(message, type = 'error') {
+      if (!toastContainer || !message) return;
+      const toast = document.createElement('div');
+      toast.className = `vicinity-toast ${type}`;
+      toast.innerHTML = `<i class="fa-solid ${type === 'success' ? 'fa-circle-check' : 'fa-triangle-exclamation'}"></i><span>${esc(message)}</span>`;
+      toastContainer.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transition = 'opacity .25s ease';
+        setTimeout(() => toast.remove(), 260);
+      }, 3800);
+    }
+
+    function applyMuteState(isMuted) {
+      currentIsMuted = Boolean(isMuted);
+      if (chatComposer) chatComposer.classList.toggle('is-muted', currentIsMuted);
+      if (chatMutedBanner) chatMutedBanner.style.display = currentIsMuted ? 'flex' : 'none';
+      if (chatInput) {
+        chatInput.disabled = currentIsMuted;
+        chatInput.placeholder = currentIsMuted
+          ? 'You are muted in this group'
+          : 'Write a message...';
+      }
+      if (sendBtn) {
+        sendBtn.disabled = currentIsMuted;
+      }
+    }
+
+    function handleBannedKickout(gid, message) {
+      closeGroupPane();
+      if (groupFeedEl) {
+        groupFeedEl.querySelectorAll(`article.post[data-community-id="${gid}"]`)
+          .forEach(el => el.remove());
+        syncFeedEmptyState();
+      }
+      syncDiscoverCard(gid, false);
+      loadMyGroups();
+      document.querySelector('.community-sidebar .tab-nav[data-tab="discover"]')?.click();
+      showToast(message || 'You have been banned from this group.', 'error');
+    }
+
+    function updateInvitationsCounter(count) {
+      if (!invitationsCountEl) return;
+      invitationsCountEl.textContent = String(Math.max(0, parseInt(count, 10) || 0));
+    }
 
     function updateMyGroupsCounter(count) {
       if (!myGroupsCount) return;
@@ -1269,7 +1609,10 @@
           body: `_csrf_token=${encodeURIComponent(csrfToken)}`,
         });
         const data = await res.json();
-        if (!res.ok || !data.ok) return;
+        if (!res.ok || !data.ok) {
+          showToast(data.error || 'Could not join this group.', 'error');
+          return;
+        }
 
         syncDiscoverCard(gid, true, data.members_count);
         updateMyGroupsCounter(data.my_groups_count);
@@ -1287,6 +1630,7 @@
         }
 
         await loadMyGroups();
+        await loadInvitations();
       } catch (err) {
         console.warn('joinGroup error', err);
       } finally {
@@ -1410,8 +1754,22 @@
     }
 
     // ── Open Group Pane ────────────────────────────────────────────────
+    function closeGroupPane() {
+      overlay.style.display = 'none';
+      overlay.setAttribute('aria-hidden', 'true');
+      document.body.style.overflow = '';
+      clearTimers();
+      closeInviteModal();
+      currentGroupId = null;
+      currentIsAdmin = false;
+      applyMuteState(false);
+      if (openInviteBtn) openInviteBtn.style.display = 'none';
+      if (bannedSection) bannedSection.style.display = 'none';
+    }
+
     async function openGroup(gid) {
       currentGroupId = gid;
+      currentIsAdmin = false;
       lastMessageId  = 0;
 
       overlay.style.display = 'block';
@@ -1423,6 +1781,9 @@
       panelCat.textContent   = '';
       panelDesc.textContent  = '';
       panelCount.textContent = '';
+      if (openInviteBtn) openInviteBtn.style.display = 'none';
+      if (bannedSection) bannedSection.style.display = 'none';
+      applyMuteState(false);
       membersList.innerHTML  = '<div class="members-loading"><i class="fa-solid fa-spinner fa-spin"></i></div>';
       chatMessages.innerHTML = '<div class="chat-empty"><i class="fa-solid fa-spinner fa-spin"></i> Loading…</div>';
 
@@ -1430,19 +1791,28 @@
       try {
         const r = await fetch(`/api/groups/${gid}`, { credentials: 'same-origin' });
         const g = await r.json();
+        if (r.status === 403 && g.banned) {
+          handleBannedKickout(gid, g.error);
+          return;
+        }
         panelName.textContent  = g.name        || 'Group';
         panelCat.textContent   = g.category    || '';
         panelDesc.textContent  = g.description || '';
         panelCount.textContent = (g.members_count || 0) + ' members';
+        currentIsAdmin = Boolean(g.is_admin);
+        if (openInviteBtn) openInviteBtn.style.display = currentIsAdmin ? 'inline-flex' : 'none';
+        applyMuteState(Boolean(g.is_muted));
       } catch(e) {}
 
       await loadMembers(gid);
+      if (currentGroupId !== gid) return;
       await loadMessages(gid, true);
+      if (currentGroupId !== gid) return;
 
       clearTimers();
-      pollTimer  = setInterval(() => loadMessages(gid, false), 3000);
-      memberTimer= setInterval(() => loadMembers(gid), 15000);
-      heartTimer = setInterval(heartbeat, 25000);
+      pollTimer   = setInterval(() => loadMessages(gid, false), 2000);
+      memberTimer = setInterval(() => loadMembers(gid), 5000);
+      heartTimer  = setInterval(heartbeat, 25000);
       heartbeat();
     }
 
@@ -1453,42 +1823,134 @@
     }
 
     // ── Close pane ─────────────────────────────────────────────────────
-    closeBtn.addEventListener('click', () => {
-      overlay.style.display = 'none';
-      overlay.setAttribute('aria-hidden', 'true');
-      document.body.style.overflow = '';
-      clearTimers();
-      currentGroupId = null;
-    });
+    closeBtn.addEventListener('click', closeGroupPane);
     document.addEventListener('keydown', e => {
-      if (e.key === 'Escape' && overlay.style.display !== 'none') closeBtn.click();
+      if (e.key === 'Escape') {
+        if (inviteModalOverlay && !inviteModalOverlay.hidden) {
+          closeInviteModal();
+          return;
+        }
+        if (overlay.style.display !== 'none') closeGroupPane();
+      }
     });
 
-    // ── Members ────────────────────────────────────────────────────────
+    // ── Members + Moderation (Mute / Ban / Unban) ──────────────────────
     async function loadMembers(gid) {
       try {
         const r    = await fetch(`/api/groups/${gid}/members`, { credentials: 'same-origin' });
         const data = await r.json();
-        if (!Array.isArray(data)) return;
+        if (r.status === 403 && data.banned) {
+          if (currentGroupId == gid) handleBannedKickout(gid, data.error);
+          return;
+        }
 
-        membersList.innerHTML = data.length === 0
+        const members = Array.isArray(data) ? data : (data.members || []);
+        const banned  = Array.isArray(data.banned_users) ? data.banned_users : [];
+        if (typeof data.is_admin === 'boolean') {
+          currentIsAdmin = data.is_admin;
+          if (openInviteBtn) openInviteBtn.style.display = currentIsAdmin ? 'inline-flex' : 'none';
+        }
+
+        membersList.innerHTML = members.length === 0
           ? '<p style="color:var(--text-3);font-size:.85rem;text-align:center;padding:1rem;">No members yet.</p>'
-          : data.map(m => `
-            <div class="member-row">
-              <div class="member-avatar">
-                <div class="member-initials">${esc(m.initials)}</div>
-                <span class="member-online-dot ${m.is_online ? 'online' : 'offline'}" title="${m.is_online ? 'Online' : 'Offline'}"></span>
+          : members.map(m => {
+              const canModerate = currentIsAdmin && m.id != meId && m.role !== 'admin';
+              return `
+                <div class="member-row" data-uid="${m.id}">
+                  <div class="member-avatar">
+                    <div class="member-initials">${esc(m.initials)}</div>
+                    <span class="member-online-dot ${m.is_online ? 'online' : 'offline'}" title="${m.is_online ? 'Online' : 'Offline'}"></span>
+                  </div>
+                  <div class="member-info">
+                    <div class="member-name">${esc(m.name)}</div>
+                  </div>
+                  ${m.is_muted ? '<span class="muted-badge">Muted</span>' : ''}
+                  <span class="role-pill ${m.role}">${cap(m.role)}</span>
+                  ${canModerate ? `
+                    <div class="member-actions">
+                      <button type="button" class="btn-mod btn-mute${m.is_muted ? ' is-muted' : ''}" data-action="${m.is_muted ? 'unmute' : 'mute'}" data-uid="${m.id}">
+                        <i class="fa-solid ${m.is_muted ? 'fa-volume-high' : 'fa-volume-xmark'}"></i>
+                        ${m.is_muted ? 'Unmute' : 'Mute'}
+                      </button>
+                      <button type="button" class="btn-mod btn-ban" data-action="ban" data-uid="${m.id}">
+                        <i class="fa-solid fa-ban"></i> Ban
+                      </button>
+                    </div>
+                  ` : ''}
+                </div>
+              `;
+            }).join('');
+
+        if (bannedSection && bannedList) {
+          if (currentIsAdmin && banned.length > 0) {
+            bannedSection.style.display = 'block';
+            bannedList.innerHTML = banned.map(b => `
+              <div class="member-row" style="padding:.4rem .25rem;">
+                <div class="member-avatar" style="width:30px;height:30px;">
+                  <div class="member-initials" style="width:30px;height:30px;font-size:.68rem;">${esc(b.initials)}</div>
+                </div>
+                <div class="member-info">
+                  <div class="member-name" style="font-size:.82rem;">${esc(b.name)}</div>
+                </div>
+                <button type="button" class="btn-mod btn-unban" data-action="unban" data-uid="${b.id}">
+                  <i class="fa-solid fa-rotate-left"></i> Unban
+                </button>
               </div>
-              <div class="member-info">
-                <div class="member-name">${esc(m.name)}</div>
-              </div>
-              <span class="role-pill ${m.role}">${cap(m.role)}</span>
-            </div>
-          `).join('');
+            `).join('');
+          } else {
+            bannedSection.style.display = 'none';
+            bannedList.innerHTML = '';
+          }
+        }
       } catch(e) {}
     }
 
-    // ── Messages ───────────────────────────────────────────────────────
+    async function handleModAction(action, targetUid, btn) {
+      if (!currentGroupId || !targetUid) return;
+      if (btn) btn.disabled = true;
+      try {
+        const r = await fetch(`/api/groups/${currentGroupId}/members/${targetUid}/${action}`, {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: {
+            'Content-Type': 'application/x-www-form-urlencoded',
+            'X-CSRF-TOKEN': csrfToken,
+          },
+          body: `_csrf_token=${encodeURIComponent(csrfToken)}`,
+        });
+        const data = await r.json();
+        if (!r.ok || !data.ok) {
+          showToast(data.error || 'Action failed.', 'error');
+          return;
+        }
+        if (action === 'ban' && typeof data.members_count === 'number') {
+          panelCount.textContent = `${data.members_count} members`;
+          syncDiscoverCard(currentGroupId, true, data.members_count);
+        }
+        await loadMembers(currentGroupId);
+      } catch (e) {
+        showToast('Network error performing action.', 'error');
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    if (membersList) {
+      membersList.addEventListener('click', (e) => {
+        const btn = e.target.closest('.btn-mod[data-action][data-uid]');
+        if (!btn) return;
+        handleModAction(btn.dataset.action, btn.dataset.uid, btn);
+      });
+    }
+    if (bannedList) {
+      bannedList.addEventListener('click', (e) => {
+        const btn = e.target.closest('.btn-mod[data-action][data-uid]');
+        if (!btn) return;
+        handleModAction(btn.dataset.action, btn.dataset.uid, btn);
+      });
+    }
+
+    // ── Messages (with real-time mute & ban status) ────────────────────
     function isNearBottom() {
       const el = chatMessages;
       return el.scrollHeight - el.scrollTop - el.clientHeight < 80;
@@ -1501,14 +1963,25 @@
           : `/api/groups/${gid}/messages?since=${lastMessageId}`;
         const r    = await fetch(url, { credentials: 'same-origin' });
         const data = await r.json();
-        if (!Array.isArray(data) || data.length === 0) return;
+
+        if (r.status === 403 && data.banned) {
+          if (currentGroupId == gid) handleBannedKickout(gid, data.error);
+          return;
+        }
+
+        if (typeof data.is_muted === 'boolean') {
+          applyMuteState(data.is_muted);
+        }
+
+        const msgs = Array.isArray(data) ? data : (data.messages || []);
+        if (msgs.length === 0) return;
 
         const bottom = isNearBottom();
         if (full) chatMessages.innerHTML = '';
         const empty = chatMessages.querySelector('.chat-empty');
         if (empty) empty.remove();
 
-        data.forEach(msg => {
+        msgs.forEach(msg => {
           if (msg.id > lastMessageId) lastMessageId = msg.id;
           const mine = msg.user_id == meId;
           const wrap = document.createElement('div');
@@ -1530,6 +2003,7 @@
 
     // ── Send message ───────────────────────────────────────────────────
     async function doSend() {
+      if (currentIsMuted) return;
       const text = chatInput.value.trim();
       if (!text || !currentGroupId) return;
       chatInput.value  = '';
@@ -1545,6 +2019,17 @@
           body: `message=${encodeURIComponent(text)}&_csrf_token=${encodeURIComponent(csrfToken)}`,
         });
         const msg = await r.json();
+        if (r.status === 403) {
+          if (msg.banned) {
+            handleBannedKickout(currentGroupId, msg.error);
+            return;
+          }
+          if (msg.is_muted) {
+            applyMuteState(true);
+            showToast(msg.error || 'You are muted in this group.', 'error');
+            return;
+          }
+        }
         if (msg.id) {
           if (msg.id > lastMessageId) lastMessageId = msg.id;
           const empty = chatMessages.querySelector('.chat-empty');
@@ -1562,14 +2047,239 @@
           chatMessages.scrollTop = chatMessages.scrollHeight;
         }
       } catch(e) {}
-      sendBtn.disabled = false;
-      chatInput.focus();
+      if (!currentIsMuted) {
+        sendBtn.disabled = false;
+        chatInput.focus();
+      }
     }
 
     sendBtn.addEventListener('click', doSend);
     chatInput.addEventListener('keydown', e => {
       if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); doSend(); }
     });
+
+    // ── Invite Users Overlay ───────────────────────────────────────────
+    function openInviteModal() {
+      if (!inviteModalOverlay || !currentGroupId) return;
+      if (inviteModalTitle) inviteModalTitle.textContent = `Invite Users to ${panelName.textContent || 'Group'}`;
+      if (inviteUserSearch) inviteUserSearch.value = '';
+      inviteModalOverlay.hidden = false;
+      loadInviteCandidates('');
+      setTimeout(() => inviteUserSearch?.focus(), 40);
+    }
+
+    function closeInviteModal() {
+      if (!inviteModalOverlay) return;
+      inviteModalOverlay.hidden = true;
+    }
+
+    async function loadInviteCandidates(q) {
+      if (!inviteCandidatesList || !currentGroupId) return;
+      inviteCandidatesList.innerHTML = '<div class="members-loading"><i class="fa-solid fa-spinner fa-spin"></i></div>';
+      try {
+        const r = await fetch(`/api/groups/${currentGroupId}/invite-candidates?q=${encodeURIComponent(q || '')}`, {
+          credentials: 'same-origin'
+        });
+        const users = await r.json();
+        if (!Array.isArray(users) || users.length === 0) {
+          inviteCandidatesList.innerHTML = '<p style="text-align:center;color:var(--text-3);font-size:.88rem;padding:1.25rem;">No matching users found.</p>';
+          return;
+        }
+
+        inviteCandidatesList.innerHTML = users.map(u => {
+          let btnHtml = `<button type="button" class="btn-send-invite" data-invite-uid="${u.id}"><i class="fa-solid fa-paper-plane"></i> Invite</button>`;
+          if (u.is_member) {
+            btnHtml = `<button type="button" class="btn-send-invite" disabled>Member</button>`;
+          } else if (u.is_banned) {
+            btnHtml = `<button type="button" class="btn-send-invite" disabled>Banned</button>`;
+          } else if (u.is_invited) {
+            btnHtml = `<button type="button" class="btn-send-invite" disabled>Invited</button>`;
+          }
+          return `
+            <div class="invite-user-row">
+              <div class="member-avatar" style="width:36px;height:36px;">
+                <div class="member-initials" style="width:36px;height:36px;">${esc(u.initials)}</div>
+              </div>
+              <div class="invite-user-info">
+                <div class="invite-user-name">${esc(u.name)}</div>
+                ${u.handle ? `<div class="invite-user-handle">@${esc(u.handle)}</div>` : ''}
+              </div>
+              ${btnHtml}
+            </div>
+          `;
+        }).join('');
+      } catch (e) {
+        inviteCandidatesList.innerHTML = '<p style="text-align:center;color:var(--text-3);font-size:.88rem;padding:1.25rem;">Could not load users.</p>';
+      }
+    }
+
+    if (openInviteBtn) openInviteBtn.addEventListener('click', openInviteModal);
+    if (closeInviteModalBtn) closeInviteModalBtn.addEventListener('click', closeInviteModal);
+    if (inviteModalOverlay) {
+      inviteModalOverlay.addEventListener('click', (e) => {
+        if (e.target === inviteModalOverlay) closeInviteModal();
+      });
+    }
+    if (inviteUserSearch) {
+      inviteUserSearch.addEventListener('input', () => {
+        clearTimeout(inviteSearchTimer);
+        inviteSearchTimer = setTimeout(() => {
+          loadInviteCandidates(inviteUserSearch.value.trim());
+        }, 180);
+      });
+    }
+    if (inviteCandidatesList) {
+      inviteCandidatesList.addEventListener('click', async (e) => {
+        const btn = e.target.closest('.btn-send-invite[data-invite-uid]');
+        if (!btn || !currentGroupId) return;
+        const uid = btn.getAttribute('data-invite-uid');
+        btn.disabled = true;
+        btn.textContent = 'Sending…';
+        try {
+          const r = await fetch(`/api/groups/${currentGroupId}/invite`, {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: {
+              'Content-Type': 'application/x-www-form-urlencoded',
+              'X-CSRF-TOKEN': csrfToken,
+            },
+            body: `user_id=${encodeURIComponent(uid)}&_csrf_token=${encodeURIComponent(csrfToken)}`,
+          });
+          const data = await r.json();
+          if (r.ok && data.ok) {
+            btn.textContent = 'Invited';
+            showToast('Invitation sent!', 'success');
+          } else {
+            btn.disabled = false;
+            btn.innerHTML = '<i class="fa-solid fa-paper-plane"></i> Invite';
+            showToast(data.error || 'Could not send invitation.', 'error');
+          }
+        } catch (err) {
+          btn.disabled = false;
+          btn.innerHTML = '<i class="fa-solid fa-paper-plane"></i> Invite';
+        }
+      });
+    }
+
+    // ── Real-Time Invitations Tab ─────────────────────────────────────
+    async function loadInvitations() {
+      if (!invitationsListEl) return;
+      try {
+        const r = await fetch('/api/invitations', { credentials: 'same-origin' });
+        const data = await r.json();
+        if (!Array.isArray(data)) return;
+
+        updateInvitationsCounter(data.length);
+
+        if (data.length === 0) {
+          invitationsListEl.innerHTML = `
+            <div class="discover-empty" style="min-height:28vh;">
+              <i class="fa-solid fa-envelope-open"></i>
+              <p>No pending invitations</p>
+              <p style="font-size:.9rem;color:var(--text-3);">When a group admin invites you, the invitation will appear here in real time.</p>
+            </div>
+          `;
+          return;
+        }
+
+        const colors = ['#6d597a','#e27d60','#2b7a78','#36a036','#1a6b8a'];
+        invitationsListEl.innerHTML = data.map((inv, idx) => `
+          <div class="invitation-card" data-invite-id="${inv.id}">
+            <div class="invitation-avatar" style="background-color: ${colors[idx % colors.length]}">
+              <i class="fa-solid fa-users"></i>
+            </div>
+            <div class="invitation-body">
+              <div class="invitation-header">
+                <h4>${esc(inv.group_name)}</h4>
+                <span class="invitation-time">${esc(inv.time_ago)}</span>
+              </div>
+              <p class="invitation-text">
+                <strong>${esc(inv.inviter_name)}</strong> invited you to join this group.
+              </p>
+              <p class="invitation-desc">${esc(inv.description)}</p>
+              <p class="invitation-members">
+                <i class="fa-solid fa-user-group"></i> ${parseInt(inv.members_count, 10) || 1} members
+              </p>
+              <div class="invitation-actions">
+                <button type="button" class="btn-accept" data-accept-id="${inv.id}">
+                  <i class="fa-solid fa-check"></i> Accept Invitation
+                </button>
+                <button type="button" class="btn-decline" data-decline-id="${inv.id}">Decline</button>
+              </div>
+            </div>
+          </div>
+        `).join('');
+      } catch (e) {}
+    }
+
+    if (invitationsListEl) {
+      invitationsListEl.addEventListener('click', async (e) => {
+        const acceptBtn  = e.target.closest('[data-accept-id]');
+        const declineBtn = e.target.closest('[data-decline-id]');
+
+        if (acceptBtn) {
+          const invId = acceptBtn.getAttribute('data-accept-id');
+          acceptBtn.disabled = true;
+          try {
+            const r = await fetch(`/api/invitations/${invId}/accept`, {
+              method: 'POST',
+              credentials: 'same-origin',
+              headers: {
+                'Content-Type': 'application/x-www-form-urlencoded',
+                'X-CSRF-TOKEN': csrfToken,
+              },
+              body: `_csrf_token=${encodeURIComponent(csrfToken)}`,
+            });
+            const data = await r.json();
+            if (!r.ok || !data.ok) {
+              showToast(data.error || 'Could not accept invitation.', 'error');
+              acceptBtn.disabled = false;
+              return;
+            }
+
+            syncDiscoverCard(data.community_id, true, data.members_count);
+            updateMyGroupsCounter(data.my_groups_count);
+
+            if (groupFeedEl && Array.isArray(data.posts)) {
+              for (let i = data.posts.length - 1; i >= 0; i--) {
+                const p = data.posts[i];
+                if (!groupFeedEl.querySelector(`article.post[data-post-id="${p.id}"]`)) {
+                  groupFeedEl.prepend(buildPostElement(p));
+                }
+              }
+              syncFeedEmptyState();
+            }
+
+            showToast('Joined group!', 'success');
+            await loadMyGroups();
+            await loadInvitations();
+          } catch (err) {
+            acceptBtn.disabled = false;
+          }
+        } else if (declineBtn) {
+          const invId = declineBtn.getAttribute('data-decline-id');
+          declineBtn.disabled = true;
+          try {
+            const r = await fetch(`/api/invitations/${invId}/decline`, {
+              method: 'POST',
+              credentials: 'same-origin',
+              headers: {
+                'Content-Type': 'application/x-www-form-urlencoded',
+                'X-CSRF-TOKEN': csrfToken,
+              },
+              body: `_csrf_token=${encodeURIComponent(csrfToken)}`,
+            });
+            if (r.ok) {
+              await loadInvitations();
+            } else {
+              declineBtn.disabled = false;
+            }
+          } catch (err) {
+            declineBtn.disabled = false;
+          }
+        }
+      });
+    }
 
     // ── Heartbeat ──────────────────────────────────────────────────────
     async function heartbeat() {
@@ -1588,6 +2298,8 @@
 
     // ── Boot ───────────────────────────────────────────────────────────
     loadMyGroups();
+    loadInvitations();
+    setInterval(loadInvitations, 3000);
   })();
 
   // ── Discover Tab Filtering ──────────────────────────────────────────

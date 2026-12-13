@@ -14,6 +14,7 @@ use Core\Model;
  * @property string      $content
  * @property string|null $media_url
  * @property int         $likes_count
+ * @property int         $dislikes_count
  * @property int         $comments_count
  * @property string      $feed           'main' | 'group'
  * @property int|null    $community_id   null when feed = 'main'
@@ -30,6 +31,7 @@ class Post extends Model
         'content',
         'media_url',
         'likes_count',
+        'dislikes_count',
         'comments_count',
         'feed',
         'community_id',

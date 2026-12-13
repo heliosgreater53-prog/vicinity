@@ -1,5 +1,473 @@
 <?php $this->extend('layouts.main'); ?>
 
+<?php $this->section('styles'); ?>
+<style>
+  /* Click-controlled post options menu (prevents sticky :hover) */
+  .post-menu:hover .post-menu-dropdown {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+  }
+  .post-menu.open .post-menu-dropdown,
+  .post-menu.open:hover .post-menu-dropdown {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transform: translateY(0) scale(1);
+  }
+  .post-menu-dropdown button.post-menu-item {
+    width: 100%;
+    border: none;
+    background: transparent;
+    text-align: left;
+    cursor: pointer;
+    font-family: inherit;
+  }
+  .post-menu-dropdown button.post-menu-item:disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
+
+  /* Pinned post visual indicator */
+  .post.is-pinned {
+    border-color: var(--accent);
+    box-shadow: 0 4px 16px rgba(38, 124, 38, 0.08);
+  }
+  .post-header-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+  .post-pinned-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 9px;
+    border-radius: var(--r-full);
+    background: var(--accent-light);
+    color: var(--accent-dark);
+    font-size: 11px;
+    font-weight: 700;
+  }
+  .post-pinned-badge[hidden] {
+    display: none;
+  }
+
+  /* Like / Dislike active states */
+  .post-action-btn.is-active-like {
+    background: var(--accent-light);
+    color: var(--accent-dark);
+    font-weight: 700;
+  }
+  .post-action-btn.is-active-dislike {
+    background: var(--danger-light);
+    color: var(--danger);
+    font-weight: 700;
+  }
+  .post-action-btn.js-react-btn[data-reaction="dislike"]:hover {
+    background: var(--danger-light);
+    color: var(--danger);
+  }
+
+  /* Responsive Comments Drawer / Mobile Bottom Sheet */
+  .comments-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.45);
+    backdrop-filter: blur(2px);
+    z-index: 1100;
+    display: flex;
+    justify-content: flex-end;
+  }
+  .comments-overlay[hidden] {
+    display: none;
+  }
+  .comments-drawer {
+    width: min(460px, 92vw);
+    height: 100vh;
+    height: 100dvh;
+    background: var(--surface);
+    border-left: 1px solid var(--border);
+    box-shadow: -12px 0 36px rgba(0, 0, 0, 0.16);
+    display: flex;
+    flex-direction: column;
+    animation: drawerSlideIn 0.22s ease-out;
+  }
+  @keyframes drawerSlideIn {
+    from { transform: translateX(24px); opacity: 0.7; }
+    to   { transform: translateX(0); opacity: 1; }
+  }
+  .comments-drawer-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 18px;
+    border-bottom: 1px solid var(--border-light);
+    flex-shrink: 0;
+  }
+  .comments-drawer-header h2 {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--text-1);
+  }
+  .comments-close-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 11px;
+    border-radius: var(--r-md);
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--text-2);
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    font-family: inherit;
+  }
+  .comments-close-btn:hover {
+    background: var(--surface-3);
+    color: var(--text-1);
+  }
+  .comments-drawer-scroll {
+    flex: 1;
+    overflow-y: auto;
+    padding: 16px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .drawer-post-preview {
+    background: var(--surface-2);
+    border: 1px solid var(--border-light);
+    border-radius: var(--r-lg);
+    padding: 14px;
+  }
+  .drawer-post-preview .post-text {
+    margin-top: 10px;
+    font-size: 13.5px;
+  }
+  .drawer-post-preview .post-image {
+    margin-top: 10px;
+  }
+  .drawer-post-preview .post-image img {
+    max-height: 220px;
+    width: 100%;
+    object-fit: cover;
+    border-radius: var(--r-md);
+  }
+  .drawer-engagement-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 12px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border-light);
+    flex-wrap: wrap;
+  }
+  .drawer-engagement-stat {
+    font-size: 12.5px;
+    color: var(--text-3);
+    margin-left: auto;
+    font-weight: 500;
+  }
+  .comments-list-heading {
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-3);
+    margin: 2px 0 0;
+  }
+  .comments-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .comment-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+  }
+  .comment-avatar {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: var(--accent-light);
+    color: var(--accent-dark);
+    font-size: 11px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  .comment-bubble {
+    flex: 1;
+    min-width: 0;
+    background: var(--surface-2);
+    border: 1px solid var(--border-light);
+    border-radius: var(--r-lg);
+    padding: 9px 12px;
+  }
+  .comment-meta-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 3px;
+  }
+  .comment-author {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--text-1);
+  }
+  .comment-time {
+    font-size: 11px;
+    color: var(--text-3);
+    flex-shrink: 0;
+  }
+  .comment-body {
+    font-size: 13px;
+    line-height: 1.45;
+    color: var(--text-2);
+    margin: 0;
+    word-break: break-word;
+  }
+  .comments-state {
+    text-align: center;
+    color: var(--text-3);
+    font-size: 13px;
+    padding: 20px 10px;
+  }
+  .comments-composer {
+    border-top: 1px solid var(--border-light);
+    padding: 12px 16px;
+    background: var(--surface);
+    flex-shrink: 0;
+  }
+  .comments-composer-row {
+    display: flex;
+    align-items: flex-end;
+    gap: 8px;
+  }
+  .comments-composer textarea {
+    flex: 1;
+    min-height: 40px;
+    max-height: 110px;
+    resize: vertical;
+    border: 1.5px solid var(--border);
+    border-radius: var(--r-lg);
+    padding: 9px 12px;
+    font-size: 13.5px;
+    font-family: inherit;
+    background: var(--surface-2);
+    color: var(--text-1);
+    line-height: 1.4;
+  }
+  .comments-composer textarea:focus {
+    outline: none;
+    border-color: var(--accent);
+    background: var(--surface);
+  }
+  .comments-submit-btn {
+    padding: 10px 15px;
+    border: none;
+    border-radius: var(--r-lg);
+    background: var(--accent);
+    color: #fff;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    font-family: inherit;
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .comments-submit-btn:hover { background: var(--accent-dark); }
+  .comments-submit-btn:disabled { opacity: 0.6; cursor: wait; }
+  .comments-error-text {
+    margin: 6px 0 0;
+    font-size: 12px;
+    color: var(--danger);
+  }
+
+  @media (max-width: 768px) {
+    .comments-overlay {
+      align-items: flex-end;
+      justify-content: stretch;
+    }
+    .comments-drawer {
+      width: 100%;
+      height: 92vh;
+      height: 92dvh;
+      border-left: none;
+      border-top: 1px solid var(--border);
+      border-radius: 20px 20px 0 0;
+      animation: sheetSlideUp 0.22s ease-out;
+    }
+    @keyframes sheetSlideUp {
+      from { transform: translateY(30px); opacity: 0.7; }
+      to   { transform: translateY(0); opacity: 1; }
+    }
+  }
+
+  /* Share & Report Modals */
+  .feed-modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.5);
+    backdrop-filter: blur(2px);
+    z-index: 1150;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+  }
+  .feed-modal-backdrop[hidden] {
+    display: none;
+  }
+  .feed-modal {
+    width: 100%;
+    max-width: 440px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--r-xl);
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.22);
+    overflow: hidden;
+  }
+  .feed-modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 18px;
+    border-bottom: 1px solid var(--border-light);
+  }
+  .feed-modal-header h3 {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--text-1);
+  }
+  .feed-modal-body {
+    padding: 16px 18px 18px;
+  }
+  .share-link-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 10px;
+  }
+  .share-link-input {
+    flex: 1;
+    padding: 9px 12px;
+    border: 1.5px solid var(--border);
+    border-radius: var(--r-md);
+    background: var(--surface-2);
+    color: var(--text-1);
+    font-size: 13px;
+    font-family: inherit;
+    min-width: 0;
+  }
+  .share-link-input:focus {
+    outline: none;
+    border-color: var(--accent);
+  }
+  .share-copy-btn {
+    padding: 9px 14px;
+    border: none;
+    border-radius: var(--r-md);
+    background: var(--accent);
+    color: #fff;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    font-family: inherit;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+  .share-copy-btn:hover { background: var(--accent-dark); }
+  .share-feedback {
+    margin: 8px 0 0;
+    font-size: 12.5px;
+    font-weight: 600;
+    min-height: 18px;
+  }
+  .share-feedback.success { color: #16a34a; }
+  .share-feedback.error   { color: var(--danger); }
+
+  .report-reasons {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 10px 0 12px;
+  }
+  .report-reason-opt {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 10px;
+    border: 1px solid var(--border-light);
+    border-radius: var(--r-md);
+    cursor: pointer;
+    font-size: 13px;
+    color: var(--text-1);
+  }
+  .report-reason-opt:hover {
+    background: var(--surface-2);
+  }
+  .report-details-input {
+    width: 100%;
+    min-height: 68px;
+    padding: 8px 10px;
+    border: 1.5px solid var(--border);
+    border-radius: var(--r-md);
+    background: var(--surface-2);
+    color: var(--text-1);
+    font-family: inherit;
+    font-size: 13px;
+    resize: vertical;
+  }
+  .report-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 14px;
+  }
+
+  /* Toast feedback */
+  .feed-toast-container {
+    position: fixed;
+    top: 1rem;
+    right: 1rem;
+    z-index: 9999;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    pointer-events: none;
+  }
+  .feed-toast {
+    pointer-events: auto;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 11px 16px;
+    border-radius: 10px;
+    color: #fff;
+    font-size: 13.5px;
+    font-weight: 600;
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.22);
+    max-width: 360px;
+  }
+  .feed-toast.success { background: hsl(140, 62%, 35%); }
+  .feed-toast.error   { background: hsl(0, 72%, 45%); }
+</style>
+<?php $this->endSection(); ?>
+
         <div class="feed-content">
           <div class="composer">
             <div class="composer-upper">
@@ -25,14 +493,25 @@
               </button>
             </div>
           </div>
-          <div class="posts">
+          <div class="posts" id="mainFeedPosts">
             <?php if (!empty($posts)): ?>
-              <?php foreach ($posts as $post): ?>
+              <?php foreach ($posts as $idx => $post): ?>
                 <?php
-                  $postAuthor = $post->user();
+                  $pid             = (int) $post->id;
+                  $postAuthor      = $post->user();
                   $authorCommunity = $postAuthor ? $postAuthor->communityLabel() : '';
+                  $meta            = $postMeta[$pid] ?? ['reaction' => null, 'pinned' => false, 'reported' => false];
+                  $userReaction    = $meta['reaction'];
+                  $isPinned        = (bool) $meta['pinned'];
+                  $isReported      = (bool) $meta['reported'];
                 ?>
-                <article class="post" id="post-<?= (int) $post->id ?>" data-post-id="<?= (int) $post->id ?>">
+                <article class="post<?= $isPinned ? ' is-pinned' : '' ?>"
+                         id="post-<?= $pid ?>"
+                         data-post-id="<?= $pid ?>"
+                         data-pinned="<?= $isPinned ? '1' : '0' ?>"
+                         data-reported="<?= $isReported ? '1' : '0' ?>"
+                         data-reaction="<?= e($userReaction ?? '') ?>"
+                         data-order="<?= (int) $idx ?>">
                   <div class="post-header">
                     <div class="post-user-info">
                       <div class="post-profile">
@@ -48,19 +527,28 @@
                         </p>
                       </div>
                     </div>
-                    <div class="post-menu">
-                      <button class="post-menu-btn" aria-label="Post options">
-                        <i class="fa-solid fa-ellipsis"></i>
-                      </button>
-                      <div class="post-menu-dropdown">
-                        <a href="#" class="post-menu-item">
-                          <i class="fa-solid fa-thumbtack"></i>
-                          <span>Pin post</span>
-                        </a>
-                        <a href="#" class="post-menu-item danger">
-                          <i class="fa-solid fa-flag"></i>
-                          <span>Report</span>
-                        </a>
+                    <div class="post-header-right">
+                      <span class="post-pinned-badge"<?= $isPinned ? '' : ' hidden' ?>>
+                        <i class="fa-solid fa-thumbtack"></i> Pinned
+                      </span>
+                      <div class="post-menu">
+                        <button type="button"
+                                class="post-menu-btn"
+                                aria-label="Post options"
+                                aria-haspopup="menu"
+                                aria-expanded="false">
+                          <i class="fa-solid fa-ellipsis"></i>
+                        </button>
+                        <div class="post-menu-dropdown" role="menu">
+                          <button type="button" role="menuitem" class="post-menu-item js-pin-btn">
+                            <i class="fa-solid fa-thumbtack"></i>
+                            <span><?= $isPinned ? 'Unpin post' : 'Pin post' ?></span>
+                          </button>
+                          <button type="button" role="menuitem" class="post-menu-item danger js-report-btn">
+                            <i class="fa-solid fa-flag"></i>
+                            <span><?= $isReported ? 'Reported' : 'Report' ?></span>
+                          </button>
+                        </div>
                       </div>
                     </div>
                   </div>
@@ -73,15 +561,28 @@
                     <?php endif; ?>
                   </div>
                   <div class="post-actions">
-                    <button class="post-action-btn">
-                      <i class="fa-regular fa-thumbs-up"></i>
-                      <span><?= (int) ($post->likes_count ?? 0) ?> Likes</span>
+                    <button type="button"
+                            class="post-action-btn js-react-btn<?= $userReaction === 'like' ? ' is-active-like' : '' ?>"
+                            data-reaction="like"
+                            aria-pressed="<?= $userReaction === 'like' ? 'true' : 'false' ?>"
+                            aria-label="Like post">
+                      <i class="<?= $userReaction === 'like' ? 'fa-solid' : 'fa-regular' ?> fa-thumbs-up"></i>
+                      <span class="js-like-count"><?= (int) ($post->likes_count ?? 0) ?></span>
+                      <span>Like</span>
                     </button>
-                    <button class="post-action-btn">
+                    <button type="button"
+                            class="post-action-btn js-react-btn<?= $userReaction === 'dislike' ? ' is-active-dislike' : '' ?>"
+                            data-reaction="dislike"
+                            aria-pressed="<?= $userReaction === 'dislike' ? 'true' : 'false' ?>"
+                            aria-label="Dislike post">
+                      <i class="<?= $userReaction === 'dislike' ? 'fa-solid' : 'fa-regular' ?> fa-thumbs-down"></i>
+                      <span class="js-dislike-count"><?= (int) ($post->dislikes_count ?? 0) ?></span>
+                    </button>
+                    <button type="button" class="post-action-btn js-comment-btn" aria-label="View comments">
                       <i class="fa-regular fa-comment"></i>
-                      <span><?= (int) ($post->comments_count ?? 0) ?> Comments</span>
+                      <span class="js-comment-label"><?= (int) ($post->comments_count ?? 0) ?> Comments</span>
                     </button>
-                    <button class="post-action-btn">
+                    <button type="button" class="post-action-btn js-share-btn" aria-label="Share post">
                       <i class="fa-solid fa-share-nodes"></i>
                       <span>Share</span>
                     </button>
@@ -110,3 +611,772 @@
             <?php endif; ?>
           </div>
         </div>
+
+<!-- Responsive Comments Drawer / Mobile Sheet -->
+<div class="comments-overlay" id="commentsDrawerOverlay" role="dialog" aria-modal="true" aria-labelledby="commentsDrawerTitle" hidden>
+  <aside class="comments-drawer" id="commentsDrawer">
+    <div class="comments-drawer-header">
+      <h2 id="commentsDrawerTitle">Comments</h2>
+      <button type="button" class="comments-close-btn" id="closeCommentsDrawerBtn" aria-label="Close comments">
+        <i class="fa-solid fa-xmark"></i> Close
+      </button>
+    </div>
+    <div class="comments-drawer-scroll" id="commentsDrawerScroll">
+      <div class="drawer-post-preview" id="drawerPostPreview"></div>
+      <p class="comments-list-heading" id="commentsHeading">Comments</p>
+      <div class="comments-list" id="commentsList"></div>
+    </div>
+    <form class="comments-composer" id="commentComposerForm">
+      <div class="comments-composer-row">
+        <textarea id="commentInput" placeholder="Write a comment..." maxlength="1000" aria-label="Write a comment" required></textarea>
+        <button type="submit" class="comments-submit-btn" id="commentSubmitBtn">
+          <i class="fa-solid fa-paper-plane"></i> Post
+        </button>
+      </div>
+      <p class="comments-error-text" id="commentErrorText" hidden></p>
+    </form>
+  </aside>
+</div>
+
+<!-- Share Post Overlay -->
+<div class="feed-modal-backdrop" id="shareModalOverlay" role="dialog" aria-modal="true" aria-labelledby="shareModalTitle" hidden>
+  <div class="feed-modal">
+    <div class="feed-modal-header">
+      <h3 id="shareModalTitle">Share Post</h3>
+      <button type="button" class="comments-close-btn" id="closeShareModalBtn" aria-label="Close share dialog">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+    </div>
+    <div class="feed-modal-body">
+      <p style="margin:0;font-size:13.5px;color:var(--text-2);">Copy the direct link to this post:</p>
+      <div class="share-link-row">
+        <input type="text" class="share-link-input" id="shareUrlInput" readonly aria-label="Shareable post link" />
+        <button type="button" class="share-copy-btn" id="copyShareUrlBtn">
+          <i class="fa-regular fa-copy"></i> <span>Copy</span>
+        </button>
+      </div>
+      <p class="share-feedback" id="shareFeedback" role="status" aria-live="polite"></p>
+    </div>
+  </div>
+</div>
+
+<!-- Report Post Overlay -->
+<div class="feed-modal-backdrop" id="reportModalOverlay" role="dialog" aria-modal="true" aria-labelledby="reportModalTitle" hidden>
+  <div class="feed-modal">
+    <div class="feed-modal-header">
+      <h3 id="reportModalTitle">Report Post</h3>
+      <button type="button" class="comments-close-btn" id="closeReportModalBtn" aria-label="Close report dialog">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+    </div>
+    <form class="feed-modal-body" id="reportPostForm">
+      <p style="margin:0;font-size:13.5px;color:var(--text-2);">Why are you reporting this post?</p>
+      <div class="report-reasons">
+        <label class="report-reason-opt">
+          <input type="radio" name="reason" value="spam" checked />
+          <span>Spam or misleading promotion</span>
+        </label>
+        <label class="report-reason-opt">
+          <input type="radio" name="reason" value="harassment" />
+          <span>Harassment or abusive behavior</span>
+        </label>
+        <label class="report-reason-opt">
+          <input type="radio" name="reason" value="misinformation" />
+          <span>False or misleading local information</span>
+        </label>
+        <label class="report-reason-opt">
+          <input type="radio" name="reason" value="inappropriate" />
+          <span>Inappropriate content</span>
+        </label>
+        <label class="report-reason-opt">
+          <input type="radio" name="reason" value="other" />
+          <span>Other</span>
+        </label>
+      </div>
+      <textarea class="report-details-input" id="reportDetailsInput" maxlength="500" placeholder="Additional context (optional)..."></textarea>
+      <div class="report-actions">
+        <button type="button" class="comments-close-btn" id="cancelReportBtn">Cancel</button>
+        <button type="submit" class="comments-submit-btn" id="submitReportBtn" style="background:var(--danger);">
+          <i class="fa-solid fa-flag"></i> Submit Report
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Toast Feedback Container -->
+<div class="feed-toast-container" id="feedToastContainer" aria-live="polite"></div>
+
+<?php $this->section('scripts'); ?>
+<script>
+  document.addEventListener("DOMContentLoaded", () => {
+    const feedEl          = document.getElementById("mainFeedPosts");
+    const csrfToken       = "<?= csrf_token() ?>";
+    const toastContainer  = document.getElementById("feedToastContainer");
+
+    // Comments drawer refs
+    const commentsOverlay = document.getElementById("commentsDrawerOverlay");
+    const closeCommentsBtn= document.getElementById("closeCommentsDrawerBtn");
+    const drawerPostPrev  = document.getElementById("drawerPostPreview");
+    const commentsList    = document.getElementById("commentsList");
+    const commentsHeading = document.getElementById("commentsHeading");
+    const commentForm     = document.getElementById("commentComposerForm");
+    const commentInput    = document.getElementById("commentInput");
+    const commentSubmit   = document.getElementById("commentSubmitBtn");
+    const commentError    = document.getElementById("commentErrorText");
+
+    // Share modal refs
+    const shareOverlay    = document.getElementById("shareModalOverlay");
+    const closeShareBtn   = document.getElementById("closeShareModalBtn");
+    const shareUrlInput   = document.getElementById("shareUrlInput");
+    const copyShareBtn    = document.getElementById("copyShareUrlBtn");
+    const shareFeedback   = document.getElementById("shareFeedback");
+
+    // Report modal refs
+    const reportOverlay   = document.getElementById("reportModalOverlay");
+    const closeReportBtn  = document.getElementById("closeReportModalBtn");
+    const cancelReportBtn = document.getElementById("cancelReportBtn");
+    const reportForm      = document.getElementById("reportPostForm");
+    const reportDetails   = document.getElementById("reportDetailsInput");
+    const submitReportBtn = document.getElementById("submitReportBtn");
+
+    let activeCommentsPostId = null;
+    let activeReportPostId   = null;
+    let lastFocusedTrigger   = null;
+    const reactInFlight      = new Set();
+
+    function esc(s) {
+      return String(s).replace(/[&<>"']/g, c =>
+        ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c])
+      );
+    }
+
+    function showToast(msg, type = "success") {
+      if (!toastContainer || !msg) return;
+      const el = document.createElement("div");
+      el.className = `feed-toast ${type}`;
+      el.innerHTML = `<i class="fa-solid ${type === "success" ? "fa-circle-check" : "fa-triangle-exclamation"}"></i><span>${esc(msg)}</span>`;
+      toastContainer.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = "0";
+        el.style.transition = "opacity .25s ease";
+        setTimeout(() => el.remove(), 260);
+      }, 3600);
+    }
+
+    function closeAllPostMenus(exceptMenu = null) {
+      document.querySelectorAll(".post-menu.open").forEach(menu => {
+        if (menu !== exceptMenu) {
+          menu.classList.remove("open");
+          const btn = menu.querySelector(".post-menu-btn");
+          if (btn) btn.setAttribute("aria-expanded", "false");
+        }
+      });
+    }
+
+    function getPostCard(postId) {
+      return feedEl ? feedEl.querySelector(`article.post[data-post-id="${postId}"]`) : null;
+    }
+
+    // ── Reaction UI Sync (single reaction: 'like' | 'dislike' | null) ──
+    function applyReactionToContainer(container, reaction, likes, dislikes) {
+      if (!container) return;
+      const likeBtn    = container.querySelector('.js-react-btn[data-reaction="like"]');
+      const dislikeBtn = container.querySelector('.js-react-btn[data-reaction="dislike"]');
+
+      if (likeBtn) {
+        const active = reaction === "like";
+        likeBtn.classList.toggle("is-active-like", active);
+        likeBtn.setAttribute("aria-pressed", active ? "true" : "false");
+        const icon = likeBtn.querySelector("i");
+        if (icon) {
+          icon.classList.toggle("fa-solid", active);
+          icon.classList.toggle("fa-regular", !active);
+        }
+        const cnt = likeBtn.querySelector(".js-like-count");
+        if (cnt) cnt.textContent = String(Math.max(0, likes));
+      }
+
+      if (dislikeBtn) {
+        const active = reaction === "dislike";
+        dislikeBtn.classList.toggle("is-active-dislike", active);
+        dislikeBtn.setAttribute("aria-pressed", active ? "true" : "false");
+        const icon = dislikeBtn.querySelector("i");
+        if (icon) {
+          icon.classList.toggle("fa-solid", active);
+          icon.classList.toggle("fa-regular", !active);
+        }
+        const cnt = dislikeBtn.querySelector(".js-dislike-count");
+        if (cnt) cnt.textContent = String(Math.max(0, dislikes));
+      }
+    }
+
+    function computeNextReactionState(prevReaction, clicked, likes, dislikes) {
+      let nextReaction = clicked;
+      let nextLikes    = likes;
+      let nextDislikes = dislikes;
+
+      if (prevReaction === clicked) {
+        nextReaction = null;
+        if (clicked === "like") nextLikes = Math.max(0, nextLikes - 1);
+        else nextDislikes = Math.max(0, nextDislikes - 1);
+      } else if (prevReaction === "like" && clicked === "dislike") {
+        nextLikes = Math.max(0, nextLikes - 1);
+        nextDislikes += 1;
+      } else if (prevReaction === "dislike" && clicked === "like") {
+        nextDislikes = Math.max(0, nextDislikes - 1);
+        nextLikes += 1;
+      } else {
+        if (clicked === "like") nextLikes += 1;
+        else nextDislikes += 1;
+      }
+
+      return { nextReaction, nextLikes, nextDislikes };
+    }
+
+    async function handleReaction(postId, clickedReaction) {
+      const pid = String(postId);
+      if (reactInFlight.has(pid)) return;
+
+      const card = getPostCard(pid);
+      if (!card) return;
+
+      const prevReaction = card.dataset.reaction || null;
+      const prevLikes    = parseInt(card.querySelector(".js-like-count")?.textContent || "0", 10) || 0;
+      const prevDislikes = parseInt(card.querySelector(".js-dislike-count")?.textContent || "0", 10) || 0;
+
+      const { nextReaction, nextLikes, nextDislikes } = computeNextReactionState(
+        prevReaction || null, clickedReaction, prevLikes, prevDislikes
+      );
+
+      // Immediate optimistic UI update
+      card.dataset.reaction = nextReaction || "";
+      applyReactionToContainer(card, nextReaction, nextLikes, nextDislikes);
+      if (activeCommentsPostId == pid) {
+        applyReactionToContainer(drawerPostPrev, nextReaction, nextLikes, nextDislikes);
+      }
+
+      reactInFlight.add(pid);
+      try {
+        const res = await fetch(`/api/posts/${pid}/react`, {
+          method: "POST",
+          credentials: "same-origin",
+          headers: {
+            "Content-Type": "application/x-www-form-urlencoded",
+            "X-CSRF-TOKEN": csrfToken,
+          },
+          body: `reaction=${encodeURIComponent(clickedReaction)}&_csrf_token=${encodeURIComponent(csrfToken)}`,
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+          throw new Error(data.error || "Reaction failed");
+        }
+
+        card.dataset.reaction = data.user_reaction || "";
+        applyReactionToContainer(card, data.user_reaction, data.likes_count, data.dislikes_count);
+        if (activeCommentsPostId == pid) {
+          applyReactionToContainer(drawerPostPrev, data.user_reaction, data.likes_count, data.dislikes_count);
+        }
+      } catch (err) {
+        // Roll back on failure
+        card.dataset.reaction = prevReaction || "";
+        applyReactionToContainer(card, prevReaction, prevLikes, prevDislikes);
+        if (activeCommentsPostId == pid) {
+          applyReactionToContainer(drawerPostPrev, prevReaction, prevLikes, prevDislikes);
+        }
+        showToast(err.message || "Could not save reaction. Please try again.", "error");
+      } finally {
+        reactInFlight.delete(pid);
+      }
+    }
+
+    // ── Pin Ordering & State ────────────────────────────────────────────
+    function sortFeedCards() {
+      if (!feedEl) return;
+      const cards = Array.from(feedEl.querySelectorAll("article.post"));
+      cards.sort((a, b) => {
+        const pinA = a.dataset.pinned === "1" ? 1 : 0;
+        const pinB = b.dataset.pinned === "1" ? 1 : 0;
+        if (pinA !== pinB) return pinB - pinA;
+        return (parseInt(a.dataset.order || "0", 10)) - (parseInt(b.dataset.order || "0", 10));
+      });
+      cards.forEach(c => feedEl.appendChild(c));
+    }
+
+    function applyPinState(card, pinned) {
+      if (!card) return;
+      card.dataset.pinned = pinned ? "1" : "0";
+      card.classList.toggle("is-pinned", pinned);
+      const badge = card.querySelector(".post-pinned-badge");
+      if (badge) badge.hidden = !pinned;
+      const pinBtnSpan = card.querySelector(".js-pin-btn span");
+      if (pinBtnSpan) pinBtnSpan.textContent = pinned ? "Unpin post" : "Pin post";
+      sortFeedCards();
+    }
+
+    async function handlePinToggle(postId) {
+      const card = getPostCard(postId);
+      if (!card) return;
+
+      const prevPinned = card.dataset.pinned === "1";
+      applyPinState(card, !prevPinned);
+
+      try {
+        const res = await fetch(`/api/posts/${postId}/pin`, {
+          method: "POST",
+          credentials: "same-origin",
+          headers: {
+            "Content-Type": "application/x-www-form-urlencoded",
+            "X-CSRF-TOKEN": csrfToken,
+          },
+          body: `_csrf_token=${encodeURIComponent(csrfToken)}`,
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+          throw new Error(data.error || "Could not update pin state.");
+        }
+        applyPinState(card, Boolean(data.pinned));
+        showToast(data.pinned ? "Post pinned to top of feed." : "Post unpinned.", "success");
+      } catch (err) {
+        applyPinState(card, prevPinned);
+        showToast(err.message || "Could not update pin state.", "error");
+      }
+    }
+
+    // ── Comments Drawer ─────────────────────────────────────────────────
+    function updateCommentCountUI(postId, count) {
+      const card = getPostCard(postId);
+      if (card) {
+        const lbl = card.querySelector(".js-comment-label");
+        if (lbl) lbl.textContent = `${count} Comment${count === 1 ? "" : "s"}`;
+      }
+      if (activeCommentsPostId == postId) {
+        const stat = drawerPostPrev.querySelector(".js-drawer-comment-stat");
+        if (stat) stat.textContent = `${count} Comment${count === 1 ? "" : "s"}`;
+        if (commentsHeading) commentsHeading.textContent = `Comments (${count})`;
+      }
+    }
+
+    function renderCommentsList(comments) {
+      if (!commentsList) return;
+      if (!Array.isArray(comments) || comments.length === 0) {
+        commentsList.innerHTML = '<p class="comments-state">No comments yet. Be the first to share your thoughts!</p>';
+        return;
+      }
+      commentsList.innerHTML = comments.map(c => `
+        <div class="comment-item" data-comment-id="${c.id}">
+          <div class="comment-avatar">${esc(c.initials || "U")}</div>
+          <div class="comment-bubble">
+            <div class="comment-meta-row">
+              <span class="comment-author">${esc(c.author_name || "Community Member")}</span>
+              <span class="comment-time">${esc(c.time_ago || "")}</span>
+            </div>
+            <p class="comment-body">${esc(c.content || "").replace(/\r?\n/g, "<br>")}</p>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    async function openCommentsDrawer(postId, triggerEl) {
+      if (!commentsOverlay) return;
+      lastFocusedTrigger = triggerEl || document.activeElement;
+      activeCommentsPostId = String(postId);
+
+      commentsOverlay.hidden = false;
+      document.body.style.overflow = "hidden";
+      if (commentError) commentError.hidden = true;
+
+      drawerPostPrev.innerHTML = '<div class="comments-state"><i class="fa-solid fa-spinner fa-spin"></i> Loading post…</div>';
+      commentsList.innerHTML   = '<div class="comments-state"><i class="fa-solid fa-spinner fa-spin"></i> Loading comments…</div>';
+
+      setTimeout(() => closeCommentsBtn?.focus(), 40);
+
+      try {
+        const res = await fetch(`/api/posts/${postId}/comments`, { credentials: "same-origin" });
+        const data = await res.json();
+        if (!res.ok || !data.post) {
+          throw new Error(data.error || "Could not load comments.");
+        }
+
+        const p = data.post;
+        const metaParts = [];
+        if (p.community_label && p.community_label !== "No community set") metaParts.push(p.community_label);
+        if (p.created_label) metaParts.push(p.created_label);
+
+        drawerPostPrev.innerHTML = `
+          <div class="post-user-info">
+            <div class="post-profile">
+              <p class="profile-initials">${esc(p.initials || "U")}</p>
+            </div>
+            <div class="post-info">
+              <p class="name">${esc(p.author_name || "Community Member")}</p>
+              <p class="post-meta">${esc(metaParts.join(" • "))}</p>
+            </div>
+          </div>
+          <p class="post-text">${esc(p.content || "").replace(/\r?\n/g, "<br>")}</p>
+          ${p.media_url ? `<div class="post-image"><img src="${esc(p.media_url)}" alt="Post image" /></div>` : ""}
+          <div class="drawer-engagement-row">
+            <button type="button"
+                    class="post-action-btn js-react-btn${p.user_reaction === "like" ? " is-active-like" : ""}"
+                    data-reaction="like"
+                    aria-pressed="${p.user_reaction === "like" ? "true" : "false"}"
+                    aria-label="Like post">
+              <i class="${p.user_reaction === "like" ? "fa-solid" : "fa-regular"} fa-thumbs-up"></i>
+              <span class="js-like-count">${p.likes_count}</span>
+            </button>
+            <button type="button"
+                    class="post-action-btn js-react-btn${p.user_reaction === "dislike" ? " is-active-dislike" : ""}"
+                    data-reaction="dislike"
+                    aria-pressed="${p.user_reaction === "dislike" ? "true" : "false"}"
+                    aria-label="Dislike post">
+              <i class="${p.user_reaction === "dislike" ? "fa-solid" : "fa-regular"} fa-thumbs-down"></i>
+              <span class="js-dislike-count">${p.dislikes_count}</span>
+            </button>
+            <span class="drawer-engagement-stat js-drawer-comment-stat">${p.comments_count} Comment${p.comments_count === 1 ? "" : "s"}</span>
+          </div>
+        `;
+
+        if (commentsHeading) commentsHeading.textContent = `Comments (${p.comments_count})`;
+        renderCommentsList(data.comments || []);
+      } catch (err) {
+        drawerPostPrev.innerHTML = "";
+        commentsList.innerHTML = `<p class="comments-state" style="color:var(--danger);">${esc(err.message || "Failed to load comments.")}</p>`;
+      }
+    }
+
+    function closeCommentsDrawer() {
+      if (!commentsOverlay || commentsOverlay.hidden) return;
+      commentsOverlay.hidden = true;
+      document.body.style.overflow = "";
+      activeCommentsPostId = null;
+      if (lastFocusedTrigger && typeof lastFocusedTrigger.focus === "function") {
+        lastFocusedTrigger.focus();
+      }
+    }
+
+    if (drawerPostPrev) {
+      drawerPostPrev.addEventListener("click", (e) => {
+        const reactBtn = e.target.closest(".js-react-btn");
+        if (!reactBtn || !activeCommentsPostId) return;
+        handleReaction(activeCommentsPostId, reactBtn.dataset.reaction);
+      });
+    }
+
+    if (commentForm) {
+      commentForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        if (!activeCommentsPostId) return;
+        const text = commentInput.value.trim();
+        if (!text) {
+          if (commentError) {
+            commentError.textContent = "Please enter a comment before posting.";
+            commentError.hidden = false;
+          }
+          commentInput.focus();
+          return;
+        }
+        if (commentError) commentError.hidden = true;
+        commentSubmit.disabled = true;
+
+        try {
+          const res = await fetch(`/api/posts/${activeCommentsPostId}/comments`, {
+            method: "POST",
+            credentials: "same-origin",
+            headers: {
+              "Content-Type": "application/x-www-form-urlencoded",
+              "X-CSRF-TOKEN": csrfToken,
+            },
+            body: `content=${encodeURIComponent(text)}&_csrf_token=${encodeURIComponent(csrfToken)}`,
+          });
+          const data = await res.json();
+          if (!res.ok || !data.ok || !data.comment) {
+            throw new Error(data.error || "Could not post comment.");
+          }
+
+          commentInput.value = "";
+          const emptyEl = commentsList.querySelector(".comments-state");
+          if (emptyEl) emptyEl.remove();
+
+          const c = data.comment;
+          const item = document.createElement("div");
+          item.className = "comment-item";
+          item.dataset.commentId = String(c.id);
+          item.innerHTML = `
+            <div class="comment-avatar">${esc(c.initials || "U")}</div>
+            <div class="comment-bubble">
+              <div class="comment-meta-row">
+                <span class="comment-author">${esc(c.author_name || "Community Member")}</span>
+                <span class="comment-time">${esc(c.time_ago || "Just now")}</span>
+              </div>
+              <p class="comment-body">${esc(c.content || "").replace(/\r?\n/g, "<br>")}</p>
+            </div>
+          `;
+          commentsList.appendChild(item);
+          const scrollWrap = document.getElementById("commentsDrawerScroll");
+          if (scrollWrap) scrollWrap.scrollTop = scrollWrap.scrollHeight;
+
+          updateCommentCountUI(activeCommentsPostId, data.comments_count);
+        } catch (err) {
+          if (commentError) {
+            commentError.textContent = err.message || "Could not post comment.";
+            commentError.hidden = false;
+          }
+        } finally {
+          commentSubmit.disabled = false;
+        }
+      });
+    }
+
+    if (closeCommentsBtn) closeCommentsBtn.addEventListener("click", closeCommentsDrawer);
+    if (commentsOverlay) {
+      commentsOverlay.addEventListener("click", (e) => {
+        if (e.target === commentsOverlay) closeCommentsDrawer();
+      });
+    }
+
+    // ── Share Modal ─────────────────────────────────────────────────────
+    function openShareModal(postId, triggerEl) {
+      if (!shareOverlay || !shareUrlInput) return;
+      lastFocusedTrigger = triggerEl || document.activeElement;
+      const postUrl = `${window.location.origin}/home?post=${encodeURIComponent(postId)}`;
+      shareUrlInput.value = postUrl;
+      if (shareFeedback) {
+        shareFeedback.textContent = "";
+        shareFeedback.className = "share-feedback";
+      }
+      if (copyShareBtn) {
+        copyShareBtn.innerHTML = '<i class="fa-regular fa-copy"></i> <span>Copy</span>';
+      }
+      shareOverlay.hidden = false;
+      setTimeout(() => {
+        shareUrlInput.focus();
+        shareUrlInput.select();
+      }, 30);
+    }
+
+    function closeShareModal() {
+      if (!shareOverlay || shareOverlay.hidden) return;
+      shareOverlay.hidden = true;
+      if (lastFocusedTrigger && typeof lastFocusedTrigger.focus === "function") {
+        lastFocusedTrigger.focus();
+      }
+    }
+
+    if (shareUrlInput) {
+      shareUrlInput.addEventListener("click", () => shareUrlInput.select());
+    }
+
+    if (copyShareBtn) {
+      copyShareBtn.addEventListener("click", async () => {
+        const text = shareUrlInput.value;
+        let copied = false;
+
+        try {
+          if (navigator.clipboard && window.isSecureContext) {
+            await navigator.clipboard.writeText(text);
+            copied = true;
+          }
+        } catch (e) {}
+
+        if (!copied) {
+          try {
+            shareUrlInput.focus();
+            shareUrlInput.select();
+            copied = document.execCommand("copy");
+          } catch (e) {}
+        }
+
+        if (copied) {
+          copyShareBtn.innerHTML = '<i class="fa-solid fa-check"></i> <span>Copied!</span>';
+          if (shareFeedback) {
+            shareFeedback.textContent = "Post link copied to clipboard.";
+            shareFeedback.className = "share-feedback success";
+          }
+          setTimeout(() => {
+            copyShareBtn.innerHTML = '<i class="fa-regular fa-copy"></i> <span>Copy</span>';
+          }, 2200);
+        } else {
+          shareUrlInput.focus();
+          shareUrlInput.select();
+          if (shareFeedback) {
+            shareFeedback.textContent = "Could not copy automatically. Please press Ctrl+C / Cmd+C to copy.";
+            shareFeedback.className = "share-feedback error";
+          }
+        }
+      });
+    }
+
+    if (closeShareBtn) closeShareBtn.addEventListener("click", closeShareModal);
+    if (shareOverlay) {
+      shareOverlay.addEventListener("click", (e) => {
+        if (e.target === shareOverlay) closeShareModal();
+      });
+    }
+
+    // ── Report Modal ────────────────────────────────────────────────────
+    function openReportModal(postId, triggerEl) {
+      if (!reportOverlay) return;
+      lastFocusedTrigger = triggerEl || document.activeElement;
+      activeReportPostId = String(postId);
+      if (reportDetails) reportDetails.value = "";
+      const firstRadio = reportForm?.querySelector('input[name="reason"][value="spam"]');
+      if (firstRadio) firstRadio.checked = true;
+      reportOverlay.hidden = false;
+      setTimeout(() => closeReportBtn?.focus(), 30);
+    }
+
+    function closeReportModal() {
+      if (!reportOverlay || reportOverlay.hidden) return;
+      reportOverlay.hidden = true;
+      activeReportPostId = null;
+      if (lastFocusedTrigger && typeof lastFocusedTrigger.focus === "function") {
+        lastFocusedTrigger.focus();
+      }
+    }
+
+    if (reportForm) {
+      reportForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        if (!activeReportPostId) return;
+        const reason  = reportForm.querySelector('input[name="reason"]:checked')?.value || "inappropriate";
+        const details = reportDetails ? reportDetails.value.trim() : "";
+
+        submitReportBtn.disabled = true;
+        try {
+          const res = await fetch(`/api/posts/${activeReportPostId}/report`, {
+            method: "POST",
+            credentials: "same-origin",
+            headers: {
+              "Content-Type": "application/x-www-form-urlencoded",
+              "X-CSRF-TOKEN": csrfToken,
+            },
+            body: `reason=${encodeURIComponent(reason)}&details=${encodeURIComponent(details)}&_csrf_token=${encodeURIComponent(csrfToken)}`,
+          });
+          const data = await res.json();
+          if (!res.ok || !data.ok) {
+            throw new Error(data.error || "Could not submit report.");
+          }
+
+          const card = getPostCard(activeReportPostId);
+          if (card) {
+            card.dataset.reported = "1";
+            const repSpan = card.querySelector(".js-report-btn span");
+            if (repSpan) repSpan.textContent = "Reported";
+          }
+
+          closeReportModal();
+          showToast(data.message || "Thank you. Your report has been submitted for review.", "success");
+        } catch (err) {
+          showToast(err.message || "Could not submit report. Please try again.", "error");
+        } finally {
+          submitReportBtn.disabled = false;
+        }
+      });
+    }
+
+    if (closeReportBtn) closeReportBtn.addEventListener("click", closeReportModal);
+    if (cancelReportBtn) cancelReportBtn.addEventListener("click", closeReportModal);
+    if (reportOverlay) {
+      reportOverlay.addEventListener("click", (e) => {
+        if (e.target === reportOverlay) closeReportModal();
+      });
+    }
+
+    // ── Feed Event Delegation ───────────────────────────────────────────
+    if (feedEl) {
+      feedEl.addEventListener("click", (e) => {
+        const card = e.target.closest("article.post[data-post-id]");
+        if (!card) return;
+        const postId = card.dataset.postId;
+
+        // 1. Reaction (Like / Dislike)
+        const reactBtn = e.target.closest(".js-react-btn");
+        if (reactBtn) {
+          handleReaction(postId, reactBtn.dataset.reaction);
+          return;
+        }
+
+        // 2. Comments drawer
+        const commentBtn = e.target.closest(".js-comment-btn");
+        if (commentBtn) {
+          openCommentsDrawer(postId, commentBtn);
+          return;
+        }
+
+        // 3. Share overlay
+        const shareBtn = e.target.closest(".js-share-btn");
+        if (shareBtn) {
+          openShareModal(postId, shareBtn);
+          return;
+        }
+
+        // 4. Three-dot menu toggle
+        const menuBtn = e.target.closest(".post-menu-btn");
+        if (menuBtn) {
+          e.stopPropagation();
+          const menu = menuBtn.closest(".post-menu");
+          const willOpen = !menu.classList.contains("open");
+          closeAllPostMenus(willOpen ? menu : null);
+          menu.classList.toggle("open", willOpen);
+          menuBtn.setAttribute("aria-expanded", willOpen ? "true" : "false");
+          if (willOpen) {
+            menu.querySelector('[role="menuitem"]')?.focus();
+          }
+          return;
+        }
+
+        // 5. Pin / Unpin menu action
+        const pinBtn = e.target.closest(".js-pin-btn");
+        if (pinBtn) {
+          closeAllPostMenus();
+          handlePinToggle(postId);
+          return;
+        }
+
+        // 6. Report menu action
+        const reportBtn = e.target.closest(".js-report-btn");
+        if (reportBtn) {
+          closeAllPostMenus();
+          openReportModal(postId, card.querySelector(".post-menu-btn"));
+        }
+      });
+
+      // Keyboard navigation inside post menus
+      feedEl.addEventListener("keydown", (e) => {
+        const openMenu = e.target.closest(".post-menu.open");
+        if (!openMenu) return;
+        const items = Array.from(openMenu.querySelectorAll('[role="menuitem"]'));
+        if (items.length === 0) return;
+
+        if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+          e.preventDefault();
+          const idx = items.indexOf(document.activeElement);
+          const next = e.key === "ArrowDown"
+            ? (idx + 1) % items.length
+            : (idx <= 0 ? items.length - 1 : idx - 1);
+          items[next].focus();
+        }
+      });
+    }
+
+    // Outside click and Escape dismissal
+    document.addEventListener("click", (e) => {
+      if (!e.target.closest(".post-menu")) {
+        closeAllPostMenus();
+      }
+    });
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key !== "Escape") return;
+      if (reportOverlay && !reportOverlay.hidden) { closeReportModal(); return; }
+      if (shareOverlay && !shareOverlay.hidden)   { closeShareModal();  return; }
+      if (commentsOverlay && !commentsOverlay.hidden) { closeCommentsDrawer(); return; }
+      if (document.querySelector(".post-menu.open")) {
+        const activeMenuBtn = document.querySelector(".post-menu.open .post-menu-btn");
+        closeAllPostMenus();
+        activeMenuBtn?.focus();
+      }
+    });
+  });
+</script>
+<?php $this->endSection(); ?>

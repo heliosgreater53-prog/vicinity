@@ -15,10 +15,11 @@ class CommunityController extends Controller
 {
     public function index(Request $request): Response
     {
-        $communities        = [];
-        $communityPosts     = [];
-        $joinedCommunityIds = [];
-        $userId             = (int) (auth()->id() ?? 0);
+        $communities             = [];
+        $communityPosts          = [];
+        $joinedCommunityIds      = [];
+        $pendingInvitationsCount = 0;
+        $userId                  = (int) (auth()->id() ?? 0);
 
         try {
             $communities = Community::hydrateAll(Community::query()->latest()->get());
@@ -44,17 +45,24 @@ class CommunityController extends Controller
                             ->get()
                     );
                 }
+
+                $invStmt = $pdo->prepare(
+                    "SELECT COUNT(*) FROM community_invitations WHERE invitee_id = :uid AND status = 'pending'"
+                );
+                $invStmt->execute([':uid' => $userId]);
+                $pendingInvitationsCount = (int) $invStmt->fetchColumn();
             } catch (\Throwable $e) {
                 // graceful fallback
             }
         }
 
         return $this->view('community.index', [
-            'title'              => 'Neighborhood Communities – Vicinity',
-            'communities'        => $communities,
-            'communityPosts'     => $communityPosts,
-            'joinedCommunityIds' => $joinedCommunityIds,
-            'myGroupsCount'      => count($joinedCommunityIds),
+            'title'                   => 'Neighborhood Communities – Vicinity',
+            'communities'             => $communities,
+            'communityPosts'          => $communityPosts,
+            'joinedCommunityIds'      => $joinedCommunityIds,
+            'myGroupsCount'           => count($joinedCommunityIds),
+            'pendingInvitationsCount' => $pendingInvitationsCount,
         ]);
     }
 

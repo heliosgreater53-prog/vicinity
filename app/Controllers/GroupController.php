@@ -80,78 +80,15 @@ class GroupController extends Controller
                 return $this->json(['error' => 'Group not found'], 404);
             }
 
-            // Check existing membership
-            $check = $pdo->prepare(
-                "SELECT id FROM community_members WHERE community_id = :cid AND user_id = :uid LIMIT 1"
-            );
-            $check->execute([':cid' => $communityId, ':uid' => $userId]);
-
-            if (!$check->fetchColumn()) {
-                $role = ((int) $community['user_id'] === $userId) ? 'admin' : 'member';
-                $db->table('community_members')->insert([
-                    'community_id' => $communityId,
-                    'user_id'      => $userId,
-                    'role'         => $role,
-                    'joined_at'    => now(),
-                ]);
+            if ($this->isBanned($pdo, $communityId, $userId)) {
+                return $this->json([
+                    'ok'     => false,
+                    'banned' => true,
+                    'error'  => 'You cannot join this group because you were banned by the admin.',
+                ], 403);
             }
 
-            // Recalculate and update accurate member count
-            $cntStmt = $pdo->prepare("SELECT COUNT(*) FROM community_members WHERE community_id = :cid");
-            $cntStmt->execute([':cid' => $communityId]);
-            $membersCount = (int) $cntStmt->fetchColumn();
-
-            $db->table('communities')
-                ->where('id', $communityId)
-                ->update(['members_count' => $membersCount]);
-
-            // Fetch group posts for this community (feed = 'group' only)
-            $postsStmt = $pdo->prepare(
-                "SELECT p.id, p.user_id, p.community_id, p.content, p.media_url,
-                        p.likes_count, p.comments_count, p.created_at,
-                        u.name AS author_name,
-                        c.name AS group_name
-                   FROM posts p
-                   LEFT JOIN users u ON u.id = p.user_id
-                   LEFT JOIN communities c ON c.id = p.community_id
-                  WHERE p.feed = 'group' AND p.community_id = :cid
-                  ORDER BY p.created_at DESC, p.id DESC
-                  LIMIT 50"
-            );
-            $postsStmt->execute([':cid' => $communityId]);
-            $rawPosts = $postsStmt->fetchAll(\PDO::FETCH_ASSOC);
-
-            $posts = array_map(function (array $p): array {
-                $authorName = $p['author_name'] ?: 'Community Member';
-                return [
-                    'id'             => (int) $p['id'],
-                    'user_id'        => (int) $p['user_id'],
-                    'community_id'   => (int) $p['community_id'],
-                    'author_name'    => $authorName,
-                    'initials'       => strtoupper(substr($authorName, 0, 2)),
-                    'group_name'     => $p['group_name'] ?: '',
-                    'content'        => $p['content'],
-                    'media_url'      => $p['media_url'],
-                    'likes_count'    => (int) ($p['likes_count'] ?? 0),
-                    'comments_count' => (int) ($p['comments_count'] ?? 0),
-                    'created_at'     => $p['created_at'],
-                    'formatted_date' => date('M j, Y', strtotime($p['created_at'])),
-                ];
-            }, $rawPosts);
-
-            // Total joined groups for current user
-            $myCntStmt = $pdo->prepare("SELECT COUNT(*) FROM community_members WHERE user_id = :uid");
-            $myCntStmt->execute([':uid' => $userId]);
-            $myGroupsCount = (int) $myCntStmt->fetchColumn();
-
-            return $this->json([
-                'ok'              => true,
-                'joined'          => true,
-                'community_id'    => $communityId,
-                'members_count'   => $membersCount,
-                'my_groups_count' => $myGroupsCount,
-                'posts'           => $posts,
-            ]);
+            return $this->json($this->performJoin($pdo, $db, $communityId, $userId, $community));
         } catch (\Throwable $e) {
             return $this->json(['error' => 'Server error'], 500);
         }
@@ -234,7 +171,7 @@ class GroupController extends Controller
 
     // ── GET /api/groups/:id ───────────────────────────────────────────────────
     /**
-     * Return basic group/community info.
+     * Return basic group/community info plus the current user's role/moderation status.
      */
     public function show(Request $request, string|int $id): Response
     {
@@ -242,14 +179,29 @@ class GroupController extends Controller
             return $this->json(['error' => 'Unauthorized'], 401);
         }
 
+        $communityId = (int) $id;
+        $userId      = (int) auth()->id();
+
         try {
-            $row = Database::getInstance()
-                ->table('communities')
-                ->find((int) $id);
+            $db  = Database::getInstance();
+            $pdo = $db->getPdo();
+            $row = $db->table('communities')->find($communityId);
 
             if (!$row) {
                 return $this->json(['error' => 'Group not found'], 404);
             }
+
+            if ($this->isBanned($pdo, $communityId, $userId)) {
+                return $this->json([
+                    'banned' => true,
+                    'error'  => 'You have been banned from this group.',
+                ], 403);
+            }
+
+            $member = $this->getMembership($pdo, $communityId, $userId);
+            $row['is_admin'] = $this->isAdmin($pdo, $communityId, $userId);
+            $row['is_muted'] = $member ? (bool) $member['is_muted'] : false;
+            $row['my_role']  = $member['role'] ?? null;
 
             return $this->json($row);
         } catch (\Throwable) {
@@ -259,7 +211,8 @@ class GroupController extends Controller
 
     // ── GET /api/groups/:id/members ───────────────────────────────────────────
     /**
-     * Return all members of a group with their role and online status.
+     * Return all members of a group with their role, online status, and mute state.
+     * Admins also receive banned users for unban management.
      */
     public function members(Request $request, string|int $id): Response
     {
@@ -267,9 +220,18 @@ class GroupController extends Controller
             return $this->json(['error' => 'Unauthorized'], 401);
         }
 
+        $communityId = (int) $id;
+        $userId      = (int) auth()->id();
+
         try {
-            $stmt = Database::getInstance()->getPdo()->prepare(
-                "SELECT u.id, u.name, cm.role,
+            $pdo = Database::getInstance()->getPdo();
+
+            if ($this->isBanned($pdo, $communityId, $userId)) {
+                return $this->json(['banned' => true, 'error' => 'You have been banned from this group.'], 403);
+            }
+
+            $stmt = $pdo->prepare(
+                "SELECT u.id, u.name, cm.role, cm.is_muted,
                         CASE
                           WHEN u.last_seen_at IS NOT NULL
                            AND u.last_seen_at >= DATE_SUB(NOW(), INTERVAL 5 MINUTE)
@@ -283,20 +245,46 @@ class GroupController extends Controller
                         is_online DESC,
                         u.name ASC"
             );
-            $stmt->execute([':cid' => (int) $id]);
+            $stmt->execute([':cid' => $communityId]);
             $rows = $stmt->fetchAll(\PDO::FETCH_ASSOC);
 
-            $result = array_map(function (array $row): array {
+            $members = array_map(function (array $row): array {
                 return [
                     'id'        => (int)  $row['id'],
                     'name'      =>        $row['name'],
                     'initials'  => strtoupper(substr($row['name'], 0, 2)),
                     'role'      =>        $row['role'],
                     'is_online' => (bool) $row['is_online'],
+                    'is_muted'  => (bool) $row['is_muted'],
                 ];
             }, $rows);
 
-            return $this->json($result);
+            $isAdmin     = $this->isAdmin($pdo, $communityId, $userId);
+            $bannedUsers = [];
+
+            if ($isAdmin) {
+                $banStmt = $pdo->prepare(
+                    "SELECT u.id, u.name, cb.created_at
+                       FROM community_bans cb
+                       JOIN users u ON u.id = cb.user_id
+                      WHERE cb.community_id = :cid
+                      ORDER BY cb.created_at DESC"
+                );
+                $banStmt->execute([':cid' => $communityId]);
+                $bannedUsers = array_map(function (array $row): array {
+                    return [
+                        'id'       => (int) $row['id'],
+                        'name'     =>       $row['name'],
+                        'initials' => strtoupper(substr($row['name'], 0, 2)),
+                    ];
+                }, $banStmt->fetchAll(\PDO::FETCH_ASSOC));
+            }
+
+            return $this->json([
+                'is_admin'     => $isAdmin,
+                'members'      => $members,
+                'banned_users' => $bannedUsers,
+            ]);
         } catch (\Throwable) {
             return $this->json(['error' => 'Server error'], 500);
         }
@@ -304,7 +292,8 @@ class GroupController extends Controller
 
     // ── GET /api/groups/:id/messages ─────────────────────────────────────────
     /**
-     * Return group chat messages (optionally only messages with id > ?since).
+     * Return group chat messages (optionally only messages with id > ?since)
+     * plus live moderation status (banned / is_muted) for the current user.
      */
     public function messages(Request $request, string|int $id): Response
     {
@@ -312,9 +301,25 @@ class GroupController extends Controller
             return $this->json(['error' => 'Unauthorized'], 401);
         }
 
-        $since = (int) ($request->get('since') ?? 0);
+        $communityId = (int) $id;
+        $userId      = (int) auth()->id();
+        $since       = (int) ($request->get('since') ?? 0);
 
         try {
+            $pdo = Database::getInstance()->getPdo();
+
+            if ($this->isBanned($pdo, $communityId, $userId)) {
+                return $this->json([
+                    'banned'   => true,
+                    'is_muted' => false,
+                    'messages' => [],
+                    'error'    => 'You have been banned from this group.',
+                ], 403);
+            }
+
+            $member  = $this->getMembership($pdo, $communityId, $userId);
+            $isMuted = $member ? (bool) $member['is_muted'] : false;
+
             $sql = "SELECT cm.id, cm.user_id, cm.message, cm.created_at,
                            u.name
                       FROM community_messages cm
@@ -324,16 +329,16 @@ class GroupController extends Controller
                  . " ORDER BY cm.id ASC
                      LIMIT 50";
 
-            $params = [':cid' => (int) $id];
+            $params = [':cid' => $communityId];
             if ($since > 0) {
                 $params[':since'] = $since;
             }
 
-            $stmt = Database::getInstance()->getPdo()->prepare($sql);
+            $stmt = $pdo->prepare($sql);
             $stmt->execute($params);
             $rows = $stmt->fetchAll(\PDO::FETCH_ASSOC);
 
-            $result = array_map(function (array $row): array {
+            $messages = array_map(function (array $row): array {
                 return [
                     'id'         => (int) $row['id'],
                     'user_id'    => (int) $row['user_id'],
@@ -345,7 +350,11 @@ class GroupController extends Controller
                 ];
             }, $rows);
 
-            return $this->json($result);
+            return $this->json([
+                'banned'   => false,
+                'is_muted' => $isMuted,
+                'messages' => $messages,
+            ]);
         } catch (\Throwable) {
             return $this->json(['error' => 'Server error'], 500);
         }
@@ -374,11 +383,23 @@ class GroupController extends Controller
         $createdAt   = now();
 
         try {
-            $db = Database::getInstance();
+            $db  = Database::getInstance();
+            $pdo = $db->getPdo();
 
-            // Verify community exists
             if (!$db->table('communities')->find($communityId)) {
                 return $this->json(['error' => 'Group not found'], 404);
+            }
+
+            if ($this->isBanned($pdo, $communityId, $userId)) {
+                return $this->json(['error' => 'You have been banned from this group.', 'banned' => true], 403);
+            }
+
+            $member = $this->getMembership($pdo, $communityId, $userId);
+            if (!$member) {
+                return $this->json(['error' => 'You must be a member of this group to chat.'], 403);
+            }
+            if ((bool) $member['is_muted']) {
+                return $this->json(['error' => 'You are muted in this group and cannot send messages.', 'is_muted' => true], 403);
             }
 
             $newId = $db->table('community_messages')->insert([
@@ -388,7 +409,6 @@ class GroupController extends Controller
                 'created_at'   => $createdAt,
             ]);
 
-            // Fetch author name
             $user = $db->table('users')->select('name')->find($userId);
             $name = $user['name'] ?? 'Unknown';
 
@@ -406,7 +426,495 @@ class GroupController extends Controller
         }
     }
 
+    // ── Moderation: Mute / Unmute / Ban / Unban ───────────────────────────────
+
+    public function muteMember(Request $request, string|int $id, string|int $uid): Response
+    {
+        return $this->setMuteState((int) $id, (int) $uid, true);
+    }
+
+    public function unmuteMember(Request $request, string|int $id, string|int $uid): Response
+    {
+        return $this->setMuteState((int) $id, (int) $uid, false);
+    }
+
+    private function setMuteState(int $communityId, int $targetUserId, bool $mute): Response
+    {
+        if (!$this->guard()) {
+            return $this->json(['error' => 'Unauthorized'], 401);
+        }
+
+        $actorId = (int) auth()->id();
+
+        try {
+            $pdo = Database::getInstance()->getPdo();
+
+            if (!$this->isAdmin($pdo, $communityId, $actorId)) {
+                return $this->json(['error' => 'Only group admins can manage members.'], 403);
+            }
+            if ($targetUserId === $actorId) {
+                return $this->json(['error' => 'Admins cannot mute themselves.'], 422);
+            }
+
+            $target = $this->getMembership($pdo, $communityId, $targetUserId);
+            if (!$target) {
+                return $this->json(['error' => 'Member not found in this group.'], 404);
+            }
+            if ($target['role'] === 'admin') {
+                return $this->json(['error' => 'Cannot mute another admin.'], 422);
+            }
+
+            $stmt = $pdo->prepare(
+                "UPDATE community_members SET is_muted = :muted WHERE community_id = :cid AND user_id = :uid"
+            );
+            $stmt->execute([
+                ':muted' => $mute ? 1 : 0,
+                ':cid'   => $communityId,
+                ':uid'   => $targetUserId,
+            ]);
+
+            return $this->json(['ok' => true, 'user_id' => $targetUserId, 'is_muted' => $mute]);
+        } catch (\Throwable) {
+            return $this->json(['error' => 'Server error'], 500);
+        }
+    }
+
+    public function banMember(Request $request, string|int $id, string|int $uid): Response
+    {
+        if (!$this->guard()) {
+            return $this->json(['error' => 'Unauthorized'], 401);
+        }
+
+        $communityId  = (int) $id;
+        $targetUserId = (int) $uid;
+        $actorId      = (int) auth()->id();
+
+        try {
+            $db  = Database::getInstance();
+            $pdo = $db->getPdo();
+
+            if (!$this->isAdmin($pdo, $communityId, $actorId)) {
+                return $this->json(['error' => 'Only group admins can ban members.'], 403);
+            }
+            if ($targetUserId === $actorId) {
+                return $this->json(['error' => 'Admins cannot ban themselves.'], 422);
+            }
+
+            $target = $this->getMembership($pdo, $communityId, $targetUserId);
+            if ($target && $target['role'] === 'admin') {
+                return $this->json(['error' => 'Cannot ban another admin.'], 422);
+            }
+
+            $banStmt = $pdo->prepare(
+                "INSERT INTO community_bans (community_id, user_id, banned_by, created_at)
+                 VALUES (:cid, :uid, :by, NOW())
+                 ON DUPLICATE KEY UPDATE banned_by = VALUES(banned_by), created_at = NOW()"
+            );
+            $banStmt->execute([':cid' => $communityId, ':uid' => $targetUserId, ':by' => $actorId]);
+
+            $delMember = $pdo->prepare(
+                "DELETE FROM community_members WHERE community_id = :cid AND user_id = :uid"
+            );
+            $delMember->execute([':cid' => $communityId, ':uid' => $targetUserId]);
+
+            $delInv = $pdo->prepare(
+                "DELETE FROM community_invitations WHERE community_id = :cid AND invitee_id = :uid"
+            );
+            $delInv->execute([':cid' => $communityId, ':uid' => $targetUserId]);
+
+            $membersCount = $this->syncMembersCount($pdo, $db, $communityId);
+
+            return $this->json([
+                'ok'            => true,
+                'user_id'       => $targetUserId,
+                'members_count' => $membersCount,
+            ]);
+        } catch (\Throwable) {
+            return $this->json(['error' => 'Server error'], 500);
+        }
+    }
+
+    public function unbanMember(Request $request, string|int $id, string|int $uid): Response
+    {
+        if (!$this->guard()) {
+            return $this->json(['error' => 'Unauthorized'], 401);
+        }
+
+        $communityId  = (int) $id;
+        $targetUserId = (int) $uid;
+        $actorId      = (int) auth()->id();
+
+        try {
+            $pdo = Database::getInstance()->getPdo();
+
+            if (!$this->isAdmin($pdo, $communityId, $actorId)) {
+                return $this->json(['error' => 'Only group admins can unban users.'], 403);
+            }
+
+            $stmt = $pdo->prepare(
+                "DELETE FROM community_bans WHERE community_id = :cid AND user_id = :uid"
+            );
+            $stmt->execute([':cid' => $communityId, ':uid' => $targetUserId]);
+
+            return $this->json(['ok' => true, 'user_id' => $targetUserId]);
+        } catch (\Throwable) {
+            return $this->json(['error' => 'Server error'], 500);
+        }
+    }
+
+    // ── Invitations (Overlay Candidates, Send Invite, Real-Time Feed) ────────
+
+    public function inviteCandidates(Request $request, string|int $id): Response
+    {
+        if (!$this->guard()) {
+            return $this->json(['error' => 'Unauthorized'], 401);
+        }
+
+        $communityId = (int) $id;
+        $actorId     = (int) auth()->id();
+        $q           = trim((string) $request->get('q', ''));
+
+        try {
+            $pdo = Database::getInstance()->getPdo();
+
+            if (!$this->isAdmin($pdo, $communityId, $actorId)) {
+                return $this->json(['error' => 'Only group admins can invite users.'], 403);
+            }
+
+            $params = [
+                ':cid1' => $communityId,
+                ':cid2' => $communityId,
+                ':cid3' => $communityId,
+                ':self' => $actorId,
+            ];
+
+            $whereSearch = '';
+            if ($q !== '') {
+                $escaped = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $q);
+                $like    = '%' . $escaped . '%';
+                $whereSearch = " AND (u.name LIKE :q1 ESCAPE '\\\\' OR COALESCE(u.handle, '') LIKE :q2 ESCAPE '\\\\' OR u.email LIKE :q3 ESCAPE '\\\\')";
+                $params[':q1'] = $like;
+                $params[':q2'] = $like;
+                $params[':q3'] = $like;
+            }
+
+            $sql = "SELECT u.id, u.name, u.handle, u.location, u.lga,
+                           (cm.id IS NOT NULL) AS is_member,
+                           (cb.id IS NOT NULL) AS is_banned,
+                           (ci.status = 'pending') AS is_invited
+                      FROM users u
+                      LEFT JOIN community_members cm
+                        ON cm.community_id = :cid1 AND cm.user_id = u.id
+                      LEFT JOIN community_bans cb
+                        ON cb.community_id = :cid2 AND cb.user_id = u.id
+                      LEFT JOIN community_invitations ci
+                        ON ci.community_id = :cid3 AND ci.invitee_id = u.id
+                     WHERE u.id != :self {$whereSearch}
+                     ORDER BY is_member ASC, u.name ASC
+                     LIMIT 50";
+
+            $stmt = $pdo->prepare($sql);
+            $stmt->execute($params);
+            $rows = $stmt->fetchAll(\PDO::FETCH_ASSOC);
+
+            $users = array_map(function (array $row): array {
+                return [
+                    'id'         => (int)  $row['id'],
+                    'name'       =>        $row['name'],
+                    'handle'     =>        $row['handle'] ?: null,
+                    'initials'   => strtoupper(substr($row['name'], 0, 2)),
+                    'is_member'  => (bool) $row['is_member'],
+                    'is_banned'  => (bool) $row['is_banned'],
+                    'is_invited' => (bool) $row['is_invited'],
+                ];
+            }, $rows);
+
+            return $this->json($users);
+        } catch (\Throwable) {
+            return $this->json(['error' => 'Server error'], 500);
+        }
+    }
+
+    public function invite(Request $request, string|int $id): Response
+    {
+        if (!$this->guard()) {
+            return $this->json(['error' => 'Unauthorized'], 401);
+        }
+
+        $communityId = (int) $id;
+        $actorId     = (int) auth()->id();
+        $inviteeId   = (int) $request->post('user_id');
+
+        if ($inviteeId <= 0) {
+            return $this->json(['error' => 'Invalid user specified.'], 422);
+        }
+
+        try {
+            $db  = Database::getInstance();
+            $pdo = $db->getPdo();
+
+            if (!$db->table('communities')->find($communityId)) {
+                return $this->json(['error' => 'Group not found'], 404);
+            }
+            if (!$this->isAdmin($pdo, $communityId, $actorId)) {
+                return $this->json(['error' => 'Only group admins can invite users.'], 403);
+            }
+            if (!$db->table('users')->find($inviteeId)) {
+                return $this->json(['error' => 'User not found'], 404);
+            }
+            if ($this->getMembership($pdo, $communityId, $inviteeId)) {
+                return $this->json(['error' => 'User is already a member of this group.'], 422);
+            }
+            if ($this->isBanned($pdo, $communityId, $inviteeId)) {
+                return $this->json(['error' => 'This user is banned from the group. Unban them first.'], 422);
+            }
+
+            $stmt = $pdo->prepare(
+                "INSERT INTO community_invitations (community_id, inviter_id, invitee_id, status, created_at, updated_at)
+                 VALUES (:cid, :inviter, :invitee, 'pending', NOW(), NOW())
+                 ON DUPLICATE KEY UPDATE inviter_id = VALUES(inviter_id), status = 'pending', updated_at = NOW()"
+            );
+            $stmt->execute([
+                ':cid'     => $communityId,
+                ':inviter' => $actorId,
+                ':invitee' => $inviteeId,
+            ]);
+
+            return $this->json(['ok' => true, 'status' => 'pending', 'user_id' => $inviteeId]);
+        } catch (\Throwable) {
+            return $this->json(['error' => 'Server error'], 500);
+        }
+    }
+
+    public function invitations(Request $request): Response
+    {
+        if (!$this->guard()) {
+            return $this->json(['error' => 'Unauthorized'], 401);
+        }
+
+        $userId = (int) auth()->id();
+
+        try {
+            $pdo  = Database::getInstance()->getPdo();
+            $stmt = $pdo->prepare(
+                "SELECT ci.id, ci.community_id, ci.created_at,
+                        c.name AS group_name, c.category, c.description, c.members_count,
+                        u.name AS inviter_name
+                   FROM community_invitations ci
+                   JOIN communities c ON c.id = ci.community_id
+                   JOIN users u ON u.id = ci.inviter_id
+                  WHERE ci.invitee_id = :uid
+                    AND ci.status = 'pending'
+                  ORDER BY ci.updated_at DESC, ci.id DESC"
+            );
+            $stmt->execute([':uid' => $userId]);
+            $rows = $stmt->fetchAll(\PDO::FETCH_ASSOC);
+
+            $result = array_map(function (array $row): array {
+                return [
+                    'id'            => (int) $row['id'],
+                    'community_id'  => (int) $row['community_id'],
+                    'group_name'    => $row['group_name'],
+                    'category'      => $row['category'],
+                    'description'   => $row['description'] ?: 'You were invited to join this neighborhood circle.',
+                    'members_count' => (int) ($row['members_count'] ?? 1),
+                    'inviter_name'  => $row['inviter_name'],
+                    'time_ago'      => $this->timeAgo($row['created_at']),
+                ];
+            }, $rows);
+
+            return $this->json($result);
+        } catch (\Throwable) {
+            return $this->json(['error' => 'Server error'], 500);
+        }
+    }
+
+    public function acceptInvitation(Request $request, string|int $id): Response
+    {
+        if (!$this->guard()) {
+            return $this->json(['error' => 'Unauthorized'], 401);
+        }
+
+        $inviteId = (int) $id;
+        $userId   = (int) auth()->id();
+
+        try {
+            $db  = Database::getInstance();
+            $pdo = $db->getPdo();
+
+            $stmt = $pdo->prepare(
+                "SELECT * FROM community_invitations WHERE id = :id AND invitee_id = :uid AND status = 'pending' LIMIT 1"
+            );
+            $stmt->execute([':id' => $inviteId, ':uid' => $userId]);
+            $invite = $stmt->fetch(\PDO::FETCH_ASSOC);
+
+            if (!$invite) {
+                return $this->json(['error' => 'Invitation not found'], 404);
+            }
+
+            $communityId = (int) $invite['community_id'];
+            $community   = $db->table('communities')->find($communityId);
+            if (!$community) {
+                return $this->json(['error' => 'Group not found'], 404);
+            }
+
+            if ($this->isBanned($pdo, $communityId, $userId)) {
+                return $this->json([
+                    'ok'     => false,
+                    'banned' => true,
+                    'error'  => 'You cannot join this group because you were banned by the admin.',
+                ], 403);
+            }
+
+            $upd = $pdo->prepare(
+                "UPDATE community_invitations SET status = 'accepted', updated_at = NOW() WHERE id = :id"
+            );
+            $upd->execute([':id' => $inviteId]);
+
+            $payload = $this->performJoin($pdo, $db, $communityId, $userId, $community);
+            $payload['invitation_id'] = $inviteId;
+
+            return $this->json($payload);
+        } catch (\Throwable) {
+            return $this->json(['error' => 'Server error'], 500);
+        }
+    }
+
+    public function declineInvitation(Request $request, string|int $id): Response
+    {
+        if (!$this->guard()) {
+            return $this->json(['error' => 'Unauthorized'], 401);
+        }
+
+        $inviteId = (int) $id;
+        $userId   = (int) auth()->id();
+
+        try {
+            $pdo  = Database::getInstance()->getPdo();
+            $stmt = $pdo->prepare(
+                "UPDATE community_invitations SET status = 'declined', updated_at = NOW()
+                  WHERE id = :id AND invitee_id = :uid AND status = 'pending'"
+            );
+            $stmt->execute([':id' => $inviteId, ':uid' => $userId]);
+
+            return $this->json(['ok' => true, 'invitation_id' => $inviteId]);
+        } catch (\Throwable) {
+            return $this->json(['error' => 'Server error'], 500);
+        }
+    }
+
     // ── Helpers ───────────────────────────────────────────────────────────────
+
+    private function performJoin(\PDO $pdo, Database $db, int $communityId, int $userId, array $community): array
+    {
+        $check = $pdo->prepare(
+            "SELECT id FROM community_members WHERE community_id = :cid AND user_id = :uid LIMIT 1"
+        );
+        $check->execute([':cid' => $communityId, ':uid' => $userId]);
+
+        if (!$check->fetchColumn()) {
+            $role = ((int) $community['user_id'] === $userId) ? 'admin' : 'member';
+            $db->table('community_members')->insert([
+                'community_id' => $communityId,
+                'user_id'      => $userId,
+                'role'         => $role,
+                'is_muted'     => 0,
+                'joined_at'    => now(),
+            ]);
+        }
+
+        // Clear any pending invitation for this group
+        $pdo->prepare(
+            "UPDATE community_invitations SET status = 'accepted', updated_at = NOW()
+              WHERE community_id = :cid AND invitee_id = :uid AND status = 'pending'"
+        )->execute([':cid' => $communityId, ':uid' => $userId]);
+
+        $membersCount = $this->syncMembersCount($pdo, $db, $communityId);
+
+        $postsStmt = $pdo->prepare(
+            "SELECT p.id, p.user_id, p.community_id, p.content, p.media_url,
+                    p.likes_count, p.comments_count, p.created_at,
+                    u.name AS author_name,
+                    c.name AS group_name
+               FROM posts p
+               LEFT JOIN users u ON u.id = p.user_id
+               LEFT JOIN communities c ON c.id = p.community_id
+              WHERE p.feed = 'group' AND p.community_id = :cid
+              ORDER BY p.created_at DESC, p.id DESC
+              LIMIT 50"
+        );
+        $postsStmt->execute([':cid' => $communityId]);
+        $rawPosts = $postsStmt->fetchAll(\PDO::FETCH_ASSOC);
+
+        $posts = array_map(function (array $p): array {
+            $authorName = $p['author_name'] ?: 'Community Member';
+            return [
+                'id'             => (int) $p['id'],
+                'user_id'        => (int) $p['user_id'],
+                'community_id'   => (int) $p['community_id'],
+                'author_name'    => $authorName,
+                'initials'       => strtoupper(substr($authorName, 0, 2)),
+                'group_name'     => $p['group_name'] ?: '',
+                'content'        => $p['content'],
+                'media_url'      => $p['media_url'],
+                'likes_count'    => (int) ($p['likes_count'] ?? 0),
+                'comments_count' => (int) ($p['comments_count'] ?? 0),
+                'created_at'     => $p['created_at'],
+                'formatted_date' => date('M j, Y', strtotime($p['created_at'])),
+            ];
+        }, $rawPosts);
+
+        $myCntStmt = $pdo->prepare("SELECT COUNT(*) FROM community_members WHERE user_id = :uid");
+        $myCntStmt->execute([':uid' => $userId]);
+        $myGroupsCount = (int) $myCntStmt->fetchColumn();
+
+        return [
+            'ok'              => true,
+            'joined'          => true,
+            'community_id'    => $communityId,
+            'members_count'   => $membersCount,
+            'my_groups_count' => $myGroupsCount,
+            'posts'           => $posts,
+        ];
+    }
+
+    private function syncMembersCount(\PDO $pdo, Database $db, int $communityId): int
+    {
+        $cntStmt = $pdo->prepare("SELECT COUNT(*) FROM community_members WHERE community_id = :cid");
+        $cntStmt->execute([':cid' => $communityId]);
+        $membersCount = (int) $cntStmt->fetchColumn();
+
+        $db->table('communities')
+            ->where('id', $communityId)
+            ->update(['members_count' => $membersCount]);
+
+        return $membersCount;
+    }
+
+    private function getMembership(\PDO $pdo, int $communityId, int $userId): ?array
+    {
+        $stmt = $pdo->prepare(
+            "SELECT id, role, is_muted FROM community_members WHERE community_id = :cid AND user_id = :uid LIMIT 1"
+        );
+        $stmt->execute([':cid' => $communityId, ':uid' => $userId]);
+        $row = $stmt->fetch(\PDO::FETCH_ASSOC);
+        return $row ?: null;
+    }
+
+    private function isAdmin(\PDO $pdo, int $communityId, int $userId): bool
+    {
+        $member = $this->getMembership($pdo, $communityId, $userId);
+        return $member !== null && $member['role'] === 'admin';
+    }
+
+    private function isBanned(\PDO $pdo, int $communityId, int $userId): bool
+    {
+        $stmt = $pdo->prepare(
+            "SELECT id FROM community_bans WHERE community_id = :cid AND user_id = :uid LIMIT 1"
+        );
+        $stmt->execute([':cid' => $communityId, ':uid' => $userId]);
+        return (bool) $stmt->fetchColumn();
+    }
 
     private function timeAgo(string $datetime): string
     {
