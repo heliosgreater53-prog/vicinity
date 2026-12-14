@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 480" fill="none">
+  <rect width="1200" height="480" fill="url(#ev_cover)"/>
+  <pattern id="ev_grid" width="60" height="60" patternUnits="userSpaceOnUse">
+    <path d="M 60 0 L 0 0 0 60" fill="none" stroke="#ffffff" stroke-width="0.4" opacity="0.18"/>
+  </pattern>
+  <rect width="1200" height="480" fill="url(#ev_grid)"/>
+  <!-- Decorative circles -->
+  <circle cx="240" cy="110" r="70" fill="#86EFAC" opacity="0.22"/>
+  <circle cx="980" cy="360" r="90" fill="#4ADE80" opacity="0.16"/>
+  <!-- Centered Calendar Illustration -->
+  <g transform="translate(520, 108)">
+    <!-- Shadow -->
+    <rect x="12" y="34" width="144" height="148" rx="18" fill="#15803D" opacity="0.12"/>
+    <!-- Calendar Body -->
+    <rect x="6" y="26" width="148" height="148" rx="18" fill="#FFFFFF" stroke="#86EFAC" stroke-width="3"/>
+    <!-- Calendar Header -->
+    <path d="M6 44 Q6 26 24 26 L136 26 Q154 26 154 44 L154 70 L6 70 Z" fill="#4ADE80"/>
+    <!-- Binding Rings -->
+    <rect x="40" y="10" width="14" height="32" rx="7" fill="#15803D"/>
+    <rect x="106" y="10" width="14" height="32" rx="7" fill="#15803D"/>
+    <!-- Calendar Grid Dots -->
+    <rect x="28" y="90" width="22" height="18" rx="4" fill="#DCFCE7"/>
+    <rect x="69" y="90" width="22" height="18" rx="4" fill="#DCFCE7"/>
+    <rect x="110" y="90" width="22" height="18" rx="4" fill="#DCFCE7"/>
+    <rect x="28" y="120" width="22" height="18" rx="4" fill="#DCFCE7"/>
+    <rect x="69" y="120" width="22" height="18" rx="4" fill="#22C55E"/>
+    <rect x="110" y="120" width="22" height="18" rx="4" fill="#DCFCE7"/>
+    <rect x="28" y="148" width="22" height="12" rx="4" fill="#BBF7D0"/>
+    <rect x="69" y="148" width="22" height="12" rx="4" fill="#BBF7D0"/>
+    <!-- Star Sparkle -->
+    <path d="M156 16 L160 28 L172 32 L160 36 L156 48 L152 36 L140 32 L152 28 Z" fill="#16A34A" opacity="0.85"/>
+  </g>
+  <text x="600" y="346" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif"
+        font-size="22" font-weight="700" fill="#15803D" opacity="0.82" letter-spacing="0.4">
+    Community Event
+  </text>
+  <text x="600" y="374" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif"
+        font-size="14" fill="#16A34A" opacity="0.65">
+    Neighborhood gathering &amp; local meetup
+  </text>
+  <defs>
+    <linearGradient id="ev_cover" x1="0" y1="0" x2="1200" y2="480" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F0FDF4"/>
+      <stop offset="50%" stop-color="#DCFCE7"/>
+      <stop offset="100%" stop-color="#BBF7D0"/>
+    </linearGradient>
+  </defs>
+</svg>

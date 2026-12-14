@@ -141,6 +141,38 @@
         box-shadow: 0 0 0 6px var(--accent-light) !important;
         transition: box-shadow 0.4s ease, outline-color 0.4s ease;
       }
+      .post-action-btn.js-bookmark-btn {
+        margin-left: auto;
+      }
+      .post-action-btn.js-bookmark-btn.is-saved,
+      .btn-bookmark-detail.is-saved {
+        background: var(--accent-light);
+        color: var(--accent-dark);
+        font-weight: 700;
+      }
+      .btn-bookmark-detail {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 10px 18px;
+        border-radius: var(--r-md);
+        border: 1.5px solid var(--border);
+        background: var(--surface);
+        color: var(--text-1);
+        font-size: 14px;
+        font-weight: 600;
+        cursor: pointer;
+        font-family: inherit;
+        transition: all var(--t-fast);
+      }
+      .btn-bookmark-detail:hover {
+        border-color: var(--accent);
+        color: var(--accent-dark);
+        background: var(--accent-light);
+      }
+      .btn-bookmark-detail.is-saved {
+        border-color: var(--accent);
+      }
     </style>
     <link
       rel="stylesheet"
@@ -788,6 +820,82 @@
             setTimeout(function () { targetEl.classList.remove("search-highlight-target"); }, 2600);
           }, 80);
         }
+      })();
+
+      // Global real-time Bookmark (Save / Unsave) manager
+      (function () {
+        var globalCsrf = "<?= csrf_token() ?>";
+        var inFlight = {};
+
+        function syncBookmarkButtons(itemType, itemId, saved) {
+          var selector = '.js-bookmark-btn[data-item-type="' + itemType + '"][data-item-id="' + itemId + '"]';
+          document.querySelectorAll(selector).forEach(function (btn) {
+            btn.classList.toggle("saved", saved);
+            btn.classList.toggle("is-saved", saved);
+            btn.setAttribute("aria-pressed", saved ? "true" : "false");
+            btn.setAttribute("aria-label", saved ? "Remove bookmark" : "Save item");
+            btn.setAttribute("title", saved ? "Saved" : "Save");
+
+            var icon = btn.querySelector("i");
+            if (icon) {
+              icon.classList.toggle("fa-solid", saved);
+              icon.classList.toggle("fa-regular", !saved);
+            }
+            var lbl = btn.querySelector(".js-bookmark-label");
+            if (lbl) {
+              lbl.textContent = saved ? "Saved" : "Save";
+            }
+          });
+        }
+
+        document.addEventListener("click", async function (e) {
+          var btn = e.target.closest(".js-bookmark-btn[data-item-type][data-item-id]");
+          if (!btn) return;
+          e.preventDefault();
+          e.stopPropagation();
+
+          var itemType = btn.getAttribute("data-item-type");
+          var itemId   = btn.getAttribute("data-item-id");
+          var key      = itemType + ":" + itemId;
+          if (!itemType || !itemId || inFlight[key]) return;
+
+          var wasSaved = btn.classList.contains("is-saved") || btn.classList.contains("saved");
+          var optimisticSaved = !wasSaved;
+
+          inFlight[key] = true;
+          syncBookmarkButtons(itemType, itemId, optimisticSaved);
+
+          try {
+            var res = await fetch("/api/saved/toggle", {
+              method: "POST",
+              credentials: "same-origin",
+              headers: {
+                "Content-Type": "application/x-www-form-urlencoded",
+                "X-CSRF-TOKEN": globalCsrf
+              },
+              body: "item_type=" + encodeURIComponent(itemType) +
+                    "&item_id=" + encodeURIComponent(itemId) +
+                    "&_csrf_token=" + encodeURIComponent(globalCsrf)
+            });
+            var data = await res.json();
+            if (!res.ok || !data.ok) {
+              throw new Error(data.error || "Could not update bookmark");
+            }
+            syncBookmarkButtons(itemType, itemId, Boolean(data.saved));
+            document.dispatchEvent(new CustomEvent("vicinity:bookmark-changed", {
+              detail: {
+                itemType: itemType,
+                itemId: String(itemId),
+                saved: Boolean(data.saved),
+                totalSaved: data.total_saved
+              }
+            }));
+          } catch (err) {
+            syncBookmarkButtons(itemType, itemId, wasSaved);
+          } finally {
+            delete inFlight[key];
+          }
+        });
       })();
 
       // Mobile sidebar toggle

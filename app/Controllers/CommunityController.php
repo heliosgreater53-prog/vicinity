@@ -6,6 +6,7 @@ namespace App\Controllers;
 
 use App\Models\Community;
 use App\Models\Post;
+use App\Models\SavedItem;
 use Core\Controller;
 use Core\Database;
 use Core\Request;
@@ -13,6 +14,10 @@ use Core\Response;
 
 class CommunityController extends Controller
 {
+    private const ALLOWED_MIME = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
+    private const MAX_SIZE     = 5 * 1024 * 1024;
+    private const UPLOAD_DIR   = 'uploads/communities';
+
     public function index(Request $request): Response
     {
         $communities             = [];
@@ -56,6 +61,8 @@ class CommunityController extends Controller
             }
         }
 
+        $savedPostIds = SavedItem::savedIdsForUser($userId, 'post');
+
         return $this->view('community.index', [
             'title'                   => 'Neighborhood Communities – Vicinity',
             'communities'             => $communities,
@@ -63,6 +70,7 @@ class CommunityController extends Controller
             'joinedCommunityIds'      => $joinedCommunityIds,
             'myGroupsCount'           => count($joinedCommunityIds),
             'pendingInvitationsCount' => $pendingInvitationsCount,
+            'savedPostIds'            => $savedPostIds,
         ]);
     }
 
@@ -89,14 +97,19 @@ class CommunityController extends Controller
             return $this->back();
         }
 
+        $userId = (int) (auth()->id() ?? 1);
+        $uploadedBanner = $this->handleUpload('cover_image', $userId);
+        $bannerUrl      = trim((string) ($request->post('banner') ?? ''));
+        $banner         = $uploadedBanner ?: ($bannerUrl !== '' ? $bannerUrl : null);
+
         try {
             $community = Community::create([
-                'user_id'       => auth()->id() ?? 1,
+                'user_id'       => $userId,
                 'name'          => $request->post('name'),
                 'category'      => $request->post('category'),
                 'description'   => $request->post('description'),
                 'privacy'       => $request->post('privacy') === 'private' ? 'private' : 'public',
-                'banner'        => $request->post('banner') ?: 'https://images.unsplash.com/photo-1511632765486-a01980e01a18?auto=format&fit=crop&w=600&q=80',
+                'banner'        => $banner,
                 'members_count' => 1,
             ]);
             session()->flash('success', 'Community group created successfully!');
@@ -105,15 +118,65 @@ class CommunityController extends Controller
             try {
                 Database::getInstance()->table('community_members')->insert([
                     'community_id' => (int) $community->id,
-                    'user_id'      => auth()->id() ?? 1,
+                    'user_id'      => $userId,
                     'role'         => 'admin',
                     'joined_at'    => now(),
                 ]);
             } catch (\Throwable) { /* ignore if already exists */ }
         } catch (\Throwable $e) {
-            session()->flash('success', 'Community group created successfully!');
+            session()->flash('error', 'Failed to create community group. Please try again.');
+            return $this->back();
         }
 
         return $this->redirect('/community');
+    }
+
+    private function handleUpload(string $field, int $userId): ?string
+    {
+        if (!isset($_FILES[$field]) || ($_FILES[$field]['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
+            return null;
+        }
+
+        $file = $_FILES[$field];
+        if (($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
+            return null;
+        }
+
+        if (($file['size'] ?? 0) > self::MAX_SIZE) {
+            session()->flash('error', 'Cover image is too large. Maximum size is 5 MB.');
+            return null;
+        }
+
+        $finfo = finfo_open(FILEINFO_MIME_TYPE);
+        $mime  = $finfo ? finfo_file($finfo, $file['tmp_name']) : null;
+        if ($finfo) {
+            finfo_close($finfo);
+        }
+
+        if (!$mime || !in_array($mime, self::ALLOWED_MIME, true)) {
+            session()->flash('error', 'Cover image must be a JPG, PNG, GIF, or WebP file.');
+            return null;
+        }
+
+        $ext = match ($mime) {
+            'image/jpeg' => 'jpg',
+            'image/png'  => 'png',
+            'image/gif'  => 'gif',
+            'image/webp' => 'webp',
+            default      => 'jpg',
+        };
+
+        $filename   = 'community_' . $userId . '_' . time() . '_' . bin2hex(random_bytes(4)) . '.' . $ext;
+        $uploadRoot = dirname(__DIR__, 2) . '/public/' . self::UPLOAD_DIR;
+        if (!is_dir($uploadRoot)) {
+            mkdir($uploadRoot, 0755, true);
+        }
+
+        $destPath = $uploadRoot . '/' . $filename;
+        if (!move_uploaded_file($file['tmp_name'], $destPath)) {
+            return null;
+        }
+
+        return '/' . self::UPLOAD_DIR . '/' . $filename;
     }
 }

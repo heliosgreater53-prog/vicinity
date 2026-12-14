@@ -45,20 +45,21 @@
                   <div class="form-group">
                     <label for="eventCategory" class="field-label">Category *</label>
                     <div class="field-container">
+                      <?php $oldCat = (string) old('category'); ?>
                       <select id="eventCategory" name="category" required>
                         <option value="">Select category</option>
-                        <option value="community">Community & Social</option>
-                        <option value="sports">Sports & Fitness</option>
-                        <option value="food">Food & Drink</option>
-                        <option value="music">Music & Entertainment</option>
-                        <option value="arts">Arts & Culture</option>
-                        <option value="education">Education & Workshops</option>
-                        <option value="business">Business & Networking</option>
-                        <option value="health">Health & Wellness</option>
-                        <option value="charity">Charity & Volunteering</option>
-                        <option value="family">Family & Kids</option>
-                        <option value="tech">Technology</option>
-                        <option value="other">Other</option>
+                        <option value="community" <?= $oldCat === 'community' ? 'selected' : '' ?>>Community &amp; Social</option>
+                        <option value="sports" <?= $oldCat === 'sports' ? 'selected' : '' ?>>Sports &amp; Fitness</option>
+                        <option value="food" <?= $oldCat === 'food' ? 'selected' : '' ?>>Food &amp; Drink</option>
+                        <option value="music" <?= $oldCat === 'music' ? 'selected' : '' ?>>Music &amp; Entertainment</option>
+                        <option value="arts" <?= $oldCat === 'arts' ? 'selected' : '' ?>>Arts &amp; Culture</option>
+                        <option value="education" <?= $oldCat === 'education' ? 'selected' : '' ?>>Education &amp; Workshops</option>
+                        <option value="business" <?= $oldCat === 'business' ? 'selected' : '' ?>>Business &amp; Networking</option>
+                        <option value="health" <?= $oldCat === 'health' ? 'selected' : '' ?>>Health &amp; Wellness</option>
+                        <option value="charity" <?= $oldCat === 'charity' ? 'selected' : '' ?>>Charity &amp; Volunteering</option>
+                        <option value="family" <?= $oldCat === 'family' ? 'selected' : '' ?>>Family &amp; Kids</option>
+                        <option value="tech" <?= $oldCat === 'tech' ? 'selected' : '' ?>>Technology</option>
+                        <option value="other" <?= $oldCat === 'other' ? 'selected' : '' ?>>Other</option>
                       </select>
                     </div>
                   </div>
@@ -372,10 +373,10 @@
         other: "Other"
       };
 
-      // Parse date for badge
+      // Parse date for badge (local date without UTC shift)
       let day = "27", month = "Sep";
       if (date) {
-        const d = new Date(date);
+        const d = new Date(date + "T00:00:00");
         day = d.getDate().toString();
         month = d.toLocaleString("en-US", { month: "short" });
       }

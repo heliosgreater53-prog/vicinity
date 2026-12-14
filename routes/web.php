@@ -189,6 +189,9 @@ $router->post('/api/posts/:id/report', [PostController::class, 'report'])
 $router->get('/saved', [SavedController::class, 'index'])
     ->middleware('AuthMiddleware')
     ->name('saved.index');
+$router->post('/api/saved/toggle', [SavedController::class, 'toggle'])
+    ->middleware('AuthMiddleware')
+    ->middleware('CsrfMiddleware');
 $router->get('/settings', [SettingsController::class, 'index'])
     ->middleware('AuthMiddleware')
     ->name('settings.index');

@@ -7,6 +7,7 @@ namespace App\Controllers;
 use App\Models\Business;
 use App\Models\BusinessProduct;
 use App\Models\BusinessService;
+use App\Models\SavedItem;
 use Core\Controller;
 use Core\Request;
 use Core\Response;
@@ -46,12 +47,15 @@ class BusinessController extends Controller
             $dbError = $e->getMessage();
         }
 
+        $savedBusinessIds = SavedItem::savedIdsForUser((int) (auth()->id() ?? 0), 'business');
+
         return $this->view('business.index', [
-            'title'      => 'Local Businesses – Vicinity',
-            'businesses' => $businesses,
-            'category'   => $category,
-            'search'     => $search,
-            'dbError'    => $dbError,
+            'title'            => 'Local Businesses – Vicinity',
+            'businesses'       => $businesses,
+            'category'         => $category,
+            'search'           => $search,
+            'dbError'          => $dbError,
+            'savedBusinessIds' => $savedBusinessIds,
         ]);
     }
 
@@ -76,11 +80,14 @@ class BusinessController extends Controller
             return $this->redirect('/businesses');
         }
 
+        $savedBusinessIds = SavedItem::savedIdsForUser((int) (auth()->id() ?? 0), 'business');
+
         return $this->view('business.detail', [
             'title'    => $business->name . ' – Vicinity',
             'business' => $business,
             'products' => $products,
             'services' => $services,
+            'isSaved'  => isset($savedBusinessIds[(int) $business->id]),
         ]);
     }
 

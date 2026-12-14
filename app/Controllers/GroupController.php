@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controllers;
 
+use App\Models\SavedItem;
 use Core\Controller;
 use Core\Database;
 use Core\Request;
@@ -846,7 +847,9 @@ class GroupController extends Controller
         $postsStmt->execute([':cid' => $communityId]);
         $rawPosts = $postsStmt->fetchAll(\PDO::FETCH_ASSOC);
 
-        $posts = array_map(function (array $p): array {
+        $savedPostIds = SavedItem::savedIdsForUser($userId, 'post');
+
+        $posts = array_map(function (array $p) use ($savedPostIds): array {
             $authorName = $p['author_name'] ?: 'Community Member';
             return [
                 'id'             => (int) $p['id'],
@@ -859,6 +862,7 @@ class GroupController extends Controller
                 'media_url'      => $p['media_url'],
                 'likes_count'    => (int) ($p['likes_count'] ?? 0),
                 'comments_count' => (int) ($p['comments_count'] ?? 0),
+                'is_saved'       => isset($savedPostIds[(int) $p['id']]),
                 'created_at'     => $p['created_at'],
                 'formatted_date' => date('M j, Y', strtotime($p['created_at'])),
             ];

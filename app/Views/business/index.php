@@ -80,8 +80,15 @@
                       ?>
                       <span class="card-badge"><i class="fa-solid <?= $catIcon ?>"></i> <?= e($b->category) ?></span>
                       <span class="card-status"><i class="fa-solid fa-circle"></i> <?= e($b->status ?? 'Open Now') ?></span>
-                      <button class="card-save-btn" title="Save Business" aria-label="Save Business">
-                        <i class="fa-regular fa-bookmark"></i>
+                      <?php $isBizSaved = isset($savedBusinessIds[(int) $b->id]); ?>
+                      <button type="button"
+                              class="card-save-btn js-bookmark-btn<?= $isBizSaved ? ' saved is-saved' : '' ?>"
+                              data-item-type="business"
+                              data-item-id="<?= (int) $b->id ?>"
+                              aria-pressed="<?= $isBizSaved ? 'true' : 'false' ?>"
+                              title="<?= $isBizSaved ? 'Saved' : 'Save Business' ?>"
+                              aria-label="<?= $isBizSaved ? 'Remove bookmark' : 'Save Business' ?>">
+                        <i class="<?= $isBizSaved ? 'fa-solid' : 'fa-regular' ?> fa-bookmark"></i>
                       </button>
                     </div>
                     <div class="card-body">

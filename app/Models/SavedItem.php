@@ -35,4 +35,32 @@ class SavedItem extends Model
             default    => null,
         };
     }
+
+    /**
+     * Return a map of [item_id => true] for items saved by a user.
+     *
+     * @return array<int, bool>
+     */
+    public static function savedIdsForUser(int $userId, string $itemType): array
+    {
+        if ($userId <= 0) {
+            return [];
+        }
+
+        try {
+            $stmt = static::db()->getPdo()->prepare(
+                "SELECT item_id FROM saved_items WHERE user_id = :uid AND item_type = :type"
+            );
+            $stmt->execute([':uid' => $userId, ':type' => $itemType]);
+            $ids = $stmt->fetchAll(\PDO::FETCH_COLUMN);
+
+            $map = [];
+            foreach ($ids as $id) {
+                $map[(int) $id] = true;
+            }
+            return $map;
+        } catch (\Throwable) {
+            return [];
+        }
+    }
 }

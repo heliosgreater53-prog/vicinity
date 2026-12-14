@@ -7,6 +7,7 @@ namespace App\Controllers;
 use App\Models\Business;
 use App\Models\Event;
 use App\Models\Post;
+use App\Models\SavedItem;
 use Core\Controller;
 use Core\Database;
 use Core\Request;
@@ -103,12 +104,15 @@ class HomeController extends Controller
                 $rows = [];
             }
 
+            $savedPosts = SavedItem::savedIdsForUser($userId, 'post');
+
             foreach ($rows as $row) {
                 $pid = (int) $row['id'];
                 $postMeta[$pid] = [
                     'reaction' => $row['_user_reaction'] ?? null,
                     'pinned'   => (bool) ($row['_is_pinned'] ?? false),
                     'reported' => (bool) ($row['_is_reported'] ?? false),
+                    'saved'    => isset($savedPosts[$pid]),
                 ];
             }
 

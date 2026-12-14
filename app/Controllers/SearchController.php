@@ -160,13 +160,17 @@ class SearchController extends Controller
         $stmt = $pdo->prepare(
             "SELECT id, title, location, event_date, event_time
                FROM events
-              WHERE title LIKE :q1 ESCAPE '\\\\'
+              WHERE is_discoverable = 1
+                AND (
+                    title LIKE :q1 ESCAPE '\\\\'
                  OR location LIKE :q2 ESCAPE '\\\\'
-                 OR COALESCE(description, '') LIKE :q3 ESCAPE '\\\\'
+                 OR COALESCE(venue, '') LIKE :q3 ESCAPE '\\\\'
+                 OR COALESCE(description, '') LIKE :q4 ESCAPE '\\\\'
+                )
               ORDER BY event_date DESC, id DESC
               LIMIT 4"
         );
-        $stmt->execute([':q1' => $like, ':q2' => $like, ':q3' => $like]);
+        $stmt->execute([':q1' => $like, ':q2' => $like, ':q3' => $like, ':q4' => $like]);
 
         return array_map(function (array $row): array {
             $dateLabel = !empty($row['event_date']) ? date('M j', strtotime((string) $row['event_date'])) : '';

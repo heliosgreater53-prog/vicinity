@@ -992,6 +992,17 @@
                 <i class="fa-solid fa-share-nodes"></i>
                 <span>Share</span>
               </button>
+              <?php $isGroupPostSaved = isset($savedPostIds[(int) $post->id]); ?>
+              <button type="button"
+                      class="post-action-btn js-bookmark-btn<?= $isGroupPostSaved ? ' saved is-saved' : '' ?>"
+                      data-item-type="post"
+                      data-item-id="<?= (int) $post->id ?>"
+                      aria-pressed="<?= $isGroupPostSaved ? 'true' : 'false' ?>"
+                      aria-label="<?= $isGroupPostSaved ? 'Remove bookmark' : 'Save post' ?>"
+                      title="<?= $isGroupPostSaved ? 'Saved' : 'Save' ?>">
+                <i class="<?= $isGroupPostSaved ? 'fa-solid' : 'fa-regular' ?> fa-bookmark"></i>
+                <span class="js-bookmark-label"><?= $isGroupPostSaved ? 'Saved' : 'Save' ?></span>
+              </button>
             </div>
           </article>
         <?php endforeach; ?>
@@ -1085,7 +1096,7 @@
                data-desc="<?= e(strtolower($c->description ?? '')) ?>">
             <div class="group-banner">
               <img
-                src="<?= e($c->banner ?: 'https://images.unsplash.com/photo-1522071820081-009f0129c71c?auto=format&fit=crop&w=800&q=80') ?>"
+                src="<?= e($c->banner ?: '/img/placeholder-community.svg') ?>"
                 alt="<?= e($c->name) ?>"
               />
               <span class="group-category"><?= e($catLabel) ?></span>
@@ -1118,7 +1129,7 @@
         <div class="group-card" data-name="surulere runners fitness club" data-category="Sports & Fitness" data-desc="weekend 5k and 10k morning jogs around national stadium nutrition tips and fitness challenges">
           <div class="group-banner">
             <img
-              src="https://images.unsplash.com/photo-1517649763962-0c623266ddc0?auto=format&fit=crop&w=800&q=80"
+              src="/img/placeholder-community.svg"
               alt="Sports"
             />
             <span class="group-category">Sports &amp; Fitness</span>
@@ -1142,7 +1153,7 @@
         <div class="group-card" data-name="surulere entrepreneurs network" data-category="Business & Trade" data-desc="collaboration networking cross-promotions business resources local shop owners freelancers">
           <div class="group-banner">
             <img
-              src="https://images.unsplash.com/photo-1497215728101-856f4ea42174?auto=format&fit=crop&w=800&q=80"
+              src="/img/placeholder-community.svg"
               alt="Small Business"
             />
             <span class="group-category">Business &amp; Trade</span>
@@ -1166,7 +1177,7 @@
         <div class="group-card" data-name="clean green surulere initiative" data-category="Environment" data-desc="neighborhood tree planting community drainage clearing drives urban gardening enthusiasts">
           <div class="group-banner">
             <img
-              src="https://images.unsplash.com/photo-1416879595882-3373a0480b5b?auto=format&fit=crop&w=800&q=80"
+              src="/img/placeholder-community.svg"
               alt="Gardening"
             />
             <span class="group-category">Environment</span>
@@ -1190,7 +1201,7 @@
         <div class="group-card" data-name="surulere book literature club" data-category="Arts & Culture" data-desc="monthly book reviews african contemporary fiction discussions creative writing exchange">
           <div class="group-banner">
             <img
-              src="https://images.unsplash.com/photo-1544717305-2782549b5136?auto=format&fit=crop&w=800&q=80"
+              src="/img/placeholder-community.svg"
               alt="Book Club"
             />
             <span class="group-category">Arts &amp; Culture</span>
@@ -1570,6 +1581,16 @@
           <button class="post-action-btn">
             <i class="fa-solid fa-share-nodes"></i>
             <span>Share</span>
+          </button>
+          <button type="button"
+                  class="post-action-btn js-bookmark-btn${post.is_saved ? ' saved is-saved' : ''}"
+                  data-item-type="post"
+                  data-item-id="${post.id}"
+                  aria-pressed="${post.is_saved ? 'true' : 'false'}"
+                  aria-label="${post.is_saved ? 'Remove bookmark' : 'Save post'}"
+                  title="${post.is_saved ? 'Saved' : 'Save'}">
+            <i class="${post.is_saved ? 'fa-solid' : 'fa-regular'} fa-bookmark"></i>
+            <span class="js-bookmark-label">${post.is_saved ? 'Saved' : 'Save'}</span>
           </button>
         </div>
       `;

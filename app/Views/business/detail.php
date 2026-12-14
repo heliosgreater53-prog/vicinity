@@ -121,6 +121,16 @@
               <a href="#" class="btn-message">
                 <i class="fa-solid fa-message"></i> Message
               </a>
+              <?php $bizSaved = !empty($isSaved); ?>
+              <button type="button"
+                      class="btn-bookmark-detail js-bookmark-btn<?= $bizSaved ? ' saved is-saved' : '' ?>"
+                      data-item-type="business"
+                      data-item-id="<?= (int) $business->id ?>"
+                      aria-pressed="<?= $bizSaved ? 'true' : 'false' ?>"
+                      aria-label="<?= $bizSaved ? 'Remove bookmark' : 'Save Business' ?>">
+                <i class="<?= $bizSaved ? 'fa-solid' : 'fa-regular' ?> fa-bookmark"></i>
+                <span class="js-bookmark-label"><?= $bizSaved ? 'Saved' : 'Save' ?></span>
+              </button>
               <?php if (!empty($business->website)): ?>
                 <a href="<?= e($business->website) ?>" target="_blank" rel="noopener noreferrer" class="btn-message">
                   <i class="fa-solid fa-globe"></i> Website

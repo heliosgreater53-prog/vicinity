@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 480" fill="none">
+  <rect width="1200" height="480" fill="url(#comm_cover)"/>
+  <pattern id="comm_grid" width="60" height="60" patternUnits="userSpaceOnUse">
+    <path d="M 60 0 L 0 0 0 60" fill="none" stroke="#ffffff" stroke-width="0.4" opacity="0.18"/>
+  </pattern>
+  <rect width="1200" height="480" fill="url(#comm_grid)"/>
+  <!-- Decorative circles -->
+  <circle cx="220" cy="360" r="85" fill="#86EFAC" opacity="0.22"/>
+  <circle cx="990" cy="115" r="70" fill="#4ADE80" opacity="0.18"/>
+  <!-- Centered Community People Emblem -->
+  <g transform="translate(495, 108)">
+    <!-- Soft card badge -->
+    <circle cx="105" cy="96" r="86" fill="#FFFFFF" stroke="#86EFAC" stroke-width="3"/>
+    <circle cx="105" cy="96" r="72" fill="#F0FDF4"/>
+    <!-- Left person -->
+    <circle cx="62" cy="82" r="14" fill="#86EFAC"/>
+    <path d="M38 124 C38 106 86 106 86 124" fill="#86EFAC"/>
+    <!-- Right person -->
+    <circle cx="148" cy="82" r="14" fill="#86EFAC"/>
+    <path d="M124 124 C124 106 172 106 172 124" fill="#86EFAC"/>
+    <!-- Center person (foreground) -->
+    <circle cx="105" cy="70" r="18" fill="#22C55E"/>
+    <path d="M72 128 C72 102 138 102 138 128" fill="#22C55E"/>
+  </g>
+  <text x="600" y="346" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif"
+        font-size="22" font-weight="700" fill="#15803D" opacity="0.82" letter-spacing="0.4">
+    Community Group
+  </text>
+  <text x="600" y="374" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif"
+        font-size="14" fill="#16A34A" opacity="0.65">
+    Neighbors connected around shared interests
+  </text>
+  <defs>
+    <linearGradient id="comm_cover" x1="0" y1="0" x2="1200" y2="480" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F0FDF4"/>
+      <stop offset="50%" stop-color="#DCFCE7"/>
+      <stop offset="100%" stop-color="#BBF7D0"/>
+    </linearGradient>
+  </defs>
+</svg>
