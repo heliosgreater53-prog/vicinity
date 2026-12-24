@@ -41,17 +41,26 @@ class PostController extends Controller
 
     public function create(Request $request): Response
     {
+        $userId      = (int) (auth()->id() ?? 0);
         $communities = [];
         try {
-            $communities = Community::hydrateAll(Community::query()->latest()->get());
+            $communities = Community::forUser($userId);
         } catch (\Throwable) {
             // Graceful fallback
+        }
+
+        $selectedDestination = trim((string) ($request->get('destination') ?? 'feed'));
+        if ($selectedDestination !== 'feed') {
+            $allowedIds = array_map(static fn(Community $c): string => (string) $c->id, $communities);
+            if (!in_array($selectedDestination, $allowedIds, true)) {
+                $selectedDestination = 'feed';
+            }
         }
 
         return $this->view('posts.create', [
             'title'               => 'Create a Post – Vicinity',
             'communities'         => $communities,
-            'selectedDestination' => trim((string) ($request->get('destination') ?? 'feed')),
+            'selectedDestination' => $selectedDestination,
         ]);
     }
 
@@ -302,6 +311,7 @@ class PostController extends Controller
         }
 
         // Resolve destination ("feed" -> main, numeric id -> group)
+        $actorId     = (int) (auth()->id() ?? 0);
         $destination = trim((string) ($request->post('destination') ?? 'feed'));
         $feed        = 'main';
         $communityId = null;
@@ -314,10 +324,15 @@ class PostController extends Controller
                 $community = null;
             }
 
-            if ($community !== null) {
-                $feed        = 'group';
-                $communityId = (int) $destination;
+            if ($community === null || !Community::isMemberOrAdmin((int) $destination, $actorId)) {
+                session()->flash('errors', ['destination' => 'You must be a member of that group to post in it.']);
+                session()->flash('_old_title', $request->post('title'));
+                session()->flash('_old_content', $request->post('content'));
+                return $this->back();
             }
+
+            $feed        = 'group';
+            $communityId = (int) $destination;
         }
 
         $postType = strtolower(trim((string) ($request->post('type') ?? 'general')));
@@ -334,7 +349,7 @@ class PostController extends Controller
         $notifyMembers = $request->post('notifyMembers') ? 1 : 0;
 
         try {
-            $actorId  = (int) (auth()->id() ?? 1);
+            $actorId  = $actorId > 0 ? $actorId : 1;
             $mediaUrl = $this->resolveImageUpload($request, $actorId);
             $videoUrl = $this->resolveVideoUpload($request, $actorId);
             [$docUrl, $docName] = $this->resolveDocumentUpload($request, $actorId);

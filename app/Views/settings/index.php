@@ -300,6 +300,7 @@
             <button type="button" class="btn-ghost" id="removeAvatarBtn">Remove Photo</button>
           </div>
           <p class="field-hint">JPG, PNG, GIF, or WebP. Max 5MB.</p>
+          <div id="avatarUploadStatus" role="status" aria-live="polite" style="display:none;margin-top:8px;font-size:12.5px;color:var(--accent);font-weight:600;"></div>
         </div>
       </div>
 
@@ -1034,6 +1035,24 @@
     }
 
     if (avatarFileInput) {
+      const avatarUploadStatus = document.getElementById("avatarUploadStatus");
+      const setAvatarProgress = (show, pct) => {
+        if (!avatarUploadStatus) return;
+        if (!show) {
+          avatarUploadStatus.style.display = "none";
+          avatarUploadStatus.innerHTML = "";
+          return;
+        }
+        const safePct = Math.max(0, Math.min(100, Math.round(Number(pct) || 0)));
+        avatarUploadStatus.style.display = "block";
+        avatarUploadStatus.innerHTML =
+          `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;">` +
+          `<span><i class="fa-solid fa-spinner fa-spin"></i> Uploading photo — ${safePct}%</span>` +
+          `<span>${safePct}%</span></div>` +
+          `<div style="width:100%;max-width:240px;height:5px;border-radius:999px;background:var(--surface-2);overflow:hidden;border:1px solid var(--border);">` +
+          `<div style="width:${safePct}%;height:100%;background:var(--accent);transition:width 0.12s ease;"></div></div>`;
+      };
+
       avatarFileInput.addEventListener("change", (e) => {
         const file = e.target.files?.[0];
         if (!file) return;
@@ -1042,22 +1061,51 @@
           avatarFileInput.value = "";
           return;
         }
+        setAvatarProgress(true, 0);
         const reader = new FileReader();
-        reader.onload = async (ev) => {
+        reader.onload = (ev) => {
           const dataUrl = ev.target?.result || "";
           if (!dataUrl) {
+            setAvatarProgress(false, 0);
             showToast("Could not read selected image.", true);
             return;
           }
-          const { ok, data } = await postJson("/api/settings/avatar", { avatar_data: dataUrl });
-          if (!ok) {
-            showToast(data.error || "Failed to upload photo.", true);
-            return;
-          }
-          applyAvatarToHeader(data.avatar, data.initials);
-          showToast(data.message || "Profile photo updated!");
+          const fd = new FormData();
+          fd.append("_csrf_token", csrfToken);
+          fd.append("avatar_data", dataUrl);
+
+          const xhr = new XMLHttpRequest();
+          xhr.open("POST", "/api/settings/avatar", true);
+          xhr.withCredentials = true;
+          xhr.setRequestHeader("X-CSRF-TOKEN", csrfToken);
+          xhr.setRequestHeader("Accept", "application/json");
+          xhr.upload.onprogress = (pe) => {
+            if (pe.lengthComputable) {
+              const pct = Math.min(99, Math.round((pe.loaded / Math.max(1, pe.total)) * 100));
+              setAvatarProgress(true, pct);
+            }
+          };
+          xhr.onload = () => {
+            let data = {};
+            try { data = JSON.parse(xhr.responseText || "{}"); } catch (_) {}
+            if (xhr.status < 200 || xhr.status >= 300 || !data.ok) {
+              setAvatarProgress(false, 0);
+              showToast(data.error || "Failed to upload photo.", true);
+              return;
+            }
+            setAvatarProgress(true, 100);
+            setTimeout(() => setAvatarProgress(false, 0), 350);
+            applyAvatarToHeader(data.avatar, data.initials);
+            showToast(data.message || "Profile photo updated!");
+          };
+          xhr.onerror = () => {
+            setAvatarProgress(false, 0);
+            showToast("Network error uploading photo.", true);
+          };
+          xhr.send(fd);
         };
         reader.onerror = () => {
+          setAvatarProgress(false, 0);
           showToast("Could not read selected image.", true);
         };
         reader.readAsDataURL(file);
