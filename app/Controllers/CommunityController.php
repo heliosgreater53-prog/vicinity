@@ -7,6 +7,7 @@ namespace App\Controllers;
 use App\Models\Community;
 use App\Models\Post;
 use App\Models\SavedItem;
+use App\Services\UserSettingsService;
 use Core\Controller;
 use Core\Database;
 use Core\Request;
@@ -49,6 +50,24 @@ class CommunityController extends Controller
                             ->limit(50)
                             ->get()
                     );
+
+                    $userSettings  = UserSettingsService::getForUser($userId);
+                    $blockedIds    = array_flip($userSettings['blocked_user_ids'] ?? []);
+                    $mutedKeywords = $userSettings['muted_keywords'] ?? [];
+                    if (!empty($blockedIds) || !empty($mutedKeywords)) {
+                        $communityPosts = array_values(array_filter($communityPosts, function (Post $post) use ($blockedIds, $mutedKeywords): bool {
+                            if (isset($blockedIds[(int) ($post->user_id ?? 0)])) {
+                                return false;
+                            }
+                            $content = (string) ($post->content ?? '');
+                            foreach ($mutedKeywords as $kw) {
+                                if ($kw !== '' && stripos($content, $kw) !== false) {
+                                    return false;
+                                }
+                            }
+                            return true;
+                        }));
+                    }
                 }
 
                 $invStmt = $pdo->prepare(

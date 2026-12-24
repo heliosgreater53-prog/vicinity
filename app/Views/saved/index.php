@@ -282,10 +282,11 @@ $totalSaved      = (int) ($totalSaved ?? (count($savedPosts) + count($savedBusin
   $renderSavedPost = function (array $entry): void {
     $post    = $entry['item'];
     $pid     = (int) $post->id;
+    $isAnon  = ((int) ($post->is_anonymous ?? 0)) === 1;
     $author  = $post->user();
-    $name    = $author->name ?? 'Community Member';
-    $init    = strtoupper(substr($name, 0, 2));
-    $comm    = $author ? $author->communityLabel() : '';
+    $name    = $isAnon ? 'Anonymous Neighbor' : ($author->name ?? 'Community Member');
+    $init    = $isAnon ? '?' : strtoupper(substr($name, 0, 2));
+    $comm    = (!$isAnon && $author) ? $author->communityLabel() : '';
     $group   = $post->feed === 'group' ? $post->community() : null;
     $viewUrl = $post->feed === 'group' ? "/community?post={$pid}#feed" : "/home?post={$pid}";
   ?>
@@ -323,12 +324,32 @@ $totalSaved      = (int) ($totalSaved ?? (count($savedPosts) + count($savedBusin
         </button>
       </div>
 
+      <?php if (!empty($post->title)): ?>
+        <p style="margin:0 0 6px;font-weight:700;font-size:15px;color:var(--text-1);"><?= e($post->title) ?></p>
+      <?php endif; ?>
       <p class="saved-post-body"><?= nl2br(e((string) $post->content)) ?></p>
 
       <?php if (!empty($post->media_url)): ?>
         <div class="saved-post-media">
           <img src="<?= e($post->media_url) ?>" alt="Post media" />
         </div>
+      <?php endif; ?>
+      <?php if (!empty($post->video_url)): ?>
+        <div class="saved-post-media" style="background:#000;">
+          <video src="<?= e($post->video_url) ?>" controls preload="metadata" style="width:100%;max-height:260px;display:block;"></video>
+        </div>
+      <?php endif; ?>
+      <?php if (!empty($post->document_url)): ?>
+        <a class="post-doc-link" href="<?= e($post->document_url) ?>" target="_blank" rel="noopener noreferrer" download>
+          <div class="post-doc-info">
+            <div class="post-doc-icon"><i class="fa-solid fa-file-lines"></i></div>
+            <div style="min-width:0;">
+              <div class="post-doc-name"><?= e($post->document_name ?: basename((string) $post->document_url)) ?></div>
+              <div class="post-doc-sub">Attached document</div>
+            </div>
+          </div>
+          <i class="fa-solid fa-download" style="color:var(--accent);"></i>
+        </a>
       <?php endif; ?>
 
       <div class="saved-post-footer">

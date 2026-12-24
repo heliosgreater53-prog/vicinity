@@ -6,6 +6,8 @@ namespace App\Controllers;
 
 use App\Models\Event;
 use App\Models\SavedItem;
+use App\Models\User;
+use App\Services\NotificationService;
 use Core\Controller;
 use Core\Database;
 use Core\Request;
@@ -20,11 +22,14 @@ class EventController extends Controller
     public function index(Request $request): Response
     {
         $upcomingEvents = [];
+        $myEvents       = [];
+        $rsvpedEventIds = [];
         $today          = date('Y-m-d');
         $userId         = (int) (auth()->id() ?? 0);
 
         try {
-            $stmt = Database::getInstance()->getPdo()->prepare(
+            $pdo  = Database::getInstance()->getPdo();
+            $stmt = $pdo->prepare(
                 "SELECT * FROM events
                   WHERE event_date >= :today
                     AND (is_discoverable = 1 OR user_id = :uid)
@@ -32,6 +37,24 @@ class EventController extends Controller
             );
             $stmt->execute([':today' => $today, ':uid' => $userId]);
             $upcomingEvents = Event::hydrateAll($stmt->fetchAll(\PDO::FETCH_ASSOC));
+
+            if ($userId > 0) {
+                $myStmt = $pdo->prepare(
+                    "SELECT * FROM events
+                      WHERE user_id = :uid
+                      ORDER BY event_date DESC, id DESC"
+                );
+                $myStmt->execute([':uid' => $userId]);
+                $myEvents = Event::hydrateAll($myStmt->fetchAll(\PDO::FETCH_ASSOC));
+
+                $rsvpStmt = $pdo->prepare(
+                    "SELECT event_id FROM event_rsvps WHERE user_id = :uid"
+                );
+                $rsvpStmt->execute([':uid' => $userId]);
+                foreach ($rsvpStmt->fetchAll(\PDO::FETCH_COLUMN) as $eid) {
+                    $rsvpedEventIds[(int) $eid] = true;
+                }
+            }
         } catch (\Throwable $e) {
             // graceful fallback
         }
@@ -47,12 +70,14 @@ class EventController extends Controller
         return $this->view('events.index', [
             'title'               => 'Upcoming Events – Vicinity',
             'events'              => $upcomingEvents,
+            'myEvents'            => $myEvents,
             'featuredEvents'      => $partitioned['featured'],
             'nextSevenDaysEvents' => $partitioned['next_seven_days'],
             'allWeekByDay'        => $partitioned['all_week_by_day'],
             'totalGoing'          => $totalGoing,
             'today'               => $today,
             'savedEventIds'       => $savedEventIds,
+            'rsvpedEventIds'      => $rsvpedEventIds,
         ]);
     }
 
@@ -245,7 +270,7 @@ class EventController extends Controller
                 'is_online'       => $isOnline,
                 'online_link'     => trim((string) ($request->post('online_link') ?? '')) ?: null,
                 'banner'          => $banner,
-                'attendees_count' => 1,
+                'attendees_count' => 0,
                 'rsvp_required'   => $rsvpRequired,
                 'max_attendees'   => $maxAttendees,
                 'cost_type'       => $costType,
@@ -253,6 +278,24 @@ class EventController extends Controller
                 'is_discoverable' => $isDiscoverable,
                 'is_recurring'    => $isRecurring,
             ]);
+
+            if ($isDiscoverable === 1) {
+                $actor      = auth()->user();
+                $actorName  = $actor->name ?? 'A neighbor';
+                $dateFmt    = date('D, M j', strtotime($eventDate));
+                $place      = $event->displayLocation();
+                $recipients = NotificationService::allUserIds((int) $userId);
+                NotificationService::notifyUsers($recipients, [
+                    'title'      => 'New event: ' . $event->title,
+                    'message'    => "{$actorName} created \"{$event->title}\" on {$dateFmt} at {$place}",
+                    'type'       => 'new_event',
+                    'category'   => 'events',
+                    'icon'       => 'fa-solid fa-calendar-plus',
+                    'icon_color' => '#e07a5f',
+                    'actor_id'   => (int) $userId,
+                    'link'       => '/events?event=' . (int) $event->id,
+                ]);
+            }
 
             session()->flash('success', 'Event published successfully!');
             return $this->redirect('/events?event=' . (int) $event->id);
@@ -317,5 +360,186 @@ class EventController extends Controller
         }
 
         return '/' . self::UPLOAD_DIR . '/' . $filename;
+    }
+
+    // ── POST /api/events/:id/rsvp ────────────────────────────────────────────
+
+    public function toggleRsvp(Request $request, string|int $id): Response
+    {
+        if (!auth()->check()) {
+            return $this->json(['error' => 'Unauthorized'], 401);
+        }
+
+        $eventId = (int) $id;
+        $userId  = (int) auth()->id();
+
+        try {
+            $db  = Database::getInstance();
+            $pdo = $db->getPdo();
+
+            $result = $db->transaction(function () use ($pdo, $eventId, $userId): array {
+                $evStmt = $pdo->prepare(
+                    "SELECT id, max_attendees FROM events WHERE id = :eid FOR UPDATE"
+                );
+                $evStmt->execute([':eid' => $eventId]);
+                $ev = $evStmt->fetch(\PDO::FETCH_ASSOC);
+
+                if (!$ev) {
+                    return ['status' => 404, 'payload' => ['error' => 'Event not found.']];
+                }
+
+                $chk = $pdo->prepare(
+                    "SELECT id FROM event_rsvps WHERE event_id = :eid AND user_id = :uid LIMIT 1"
+                );
+                $chk->execute([':eid' => $eventId, ':uid' => $userId]);
+                $existingId = $chk->fetchColumn();
+
+                if ($existingId) {
+                    $pdo->prepare("DELETE FROM event_rsvps WHERE id = :id")
+                        ->execute([':id' => (int) $existingId]);
+                    $going = false;
+                } else {
+                    $cntNowStmt = $pdo->prepare("SELECT COUNT(*) FROM event_rsvps WHERE event_id = :eid");
+                    $cntNowStmt->execute([':eid' => $eventId]);
+                    $currentCount = (int) $cntNowStmt->fetchColumn();
+
+                    $maxAtt = $ev['max_attendees'] !== null ? (int) $ev['max_attendees'] : null;
+                    if ($maxAtt !== null && $currentCount >= $maxAtt) {
+                        return [
+                            'status'  => 422,
+                            'payload' => ['error' => "This event has reached its maximum capacity of {$maxAtt} attendees."],
+                        ];
+                    }
+
+                    $pdo->prepare(
+                        "INSERT INTO event_rsvps (event_id, user_id, created_at) VALUES (:eid, :uid, NOW())"
+                    )->execute([':eid' => $eventId, ':uid' => $userId]);
+                    $going = true;
+                }
+
+                $cntStmt = $pdo->prepare("SELECT COUNT(*) FROM event_rsvps WHERE event_id = :eid");
+                $cntStmt->execute([':eid' => $eventId]);
+                $attendeesCount = (int) $cntStmt->fetchColumn();
+
+                $pdo->prepare("UPDATE events SET attendees_count = :cnt WHERE id = :eid")
+                    ->execute([':cnt' => $attendeesCount, ':eid' => $eventId]);
+
+                return [
+                    'status'  => 200,
+                    'payload' => [
+                        'ok'              => true,
+                        'event_id'        => $eventId,
+                        'going'           => $going,
+                        'attendees_count' => $attendeesCount,
+                    ],
+                ];
+            });
+
+            return $this->json($result['payload'], $result['status']);
+        } catch (\Throwable) {
+            return $this->json(['error' => 'Could not update RSVP.'], 500);
+        }
+    }
+
+    // ── GET /api/events/:id/details ──────────────────────────────────────────
+
+    public function details(Request $request, string|int $id): Response
+    {
+        if (!auth()->check()) {
+            return $this->json(['error' => 'Unauthorized'], 401);
+        }
+
+        $eventId = (int) $id;
+        $userId  = (int) auth()->id();
+
+        try {
+            $pdo = Database::getInstance()->getPdo();
+            $row = Database::getInstance()->table('events')->find($eventId);
+
+            if (!$row) {
+                return $this->json(['error' => 'Event not found.'], 404);
+            }
+
+            if ((int) $row['user_id'] !== $userId) {
+                return $this->json(['error' => 'Only the event organizer can view the full attendee list.'], 403);
+            }
+
+            $ev = Event::hydrate($row);
+
+            $attStmt = $pdo->prepare(
+                "SELECT u.id, u.name, u.handle, u.email, u.location, u.lga,
+                        er.created_at AS rsvped_at
+                   FROM event_rsvps er
+                   JOIN users u ON u.id = er.user_id
+                  WHERE er.event_id = :eid
+                  ORDER BY er.created_at DESC, er.id DESC"
+            );
+            $attStmt->execute([':eid' => $eventId]);
+            $attRows = $attStmt->fetchAll(\PDO::FETCH_ASSOC);
+
+            $attendees = array_map(function (array $u): array {
+                $uObj = User::hydrate($u);
+                $name = $u['name'] ?: 'Community Member';
+                return [
+                    'id'              => (int) $u['id'],
+                    'name'            => $name,
+                    'handle'          => $u['handle'] ?: null,
+                    'initials'        => strtoupper(substr($name, 0, 2)),
+                    'community_label' => $uObj->communityLabel(),
+                    'rsvped_at'       => date('M j, Y • g:i A', strtotime((string) $u['rsvped_at'])),
+                ];
+            }, $attRows);
+
+            $onlineLabels = [
+                'no'     => 'In-person',
+                'yes'    => 'Online / Virtual',
+                'hybrid' => 'Hybrid (In-person & Online)',
+            ];
+
+            $costLabel = match ($ev->cost_type ?? 'free') {
+                'paid'     => 'Paid' . ($ev->cost_amount !== null ? ' (₦' . number_format((float) $ev->cost_amount, 0) . ')' : ''),
+                'donation' => 'Donation-based',
+                default    => 'Free',
+            };
+
+            $endTimeFmt = '';
+            if (!empty($ev->end_time)) {
+                $ts = strtotime((string) $ev->end_time);
+                $endTimeFmt = $ts !== false ? date('g:i A', $ts) : (string) $ev->end_time;
+            }
+
+            $today  = date('Y-m-d');
+            $isPast = (string) $ev->event_date < $today;
+
+            return $this->json([
+                'ok'    => true,
+                'event' => [
+                    'id'              => (int) $ev->id,
+                    'title'           => $ev->title,
+                    'category'        => $ev->categoryLabel(),
+                    'description'     => $ev->description ?: 'No description provided.',
+                    'banner'          => $ev->banner ?: '/img/placeholder-event.svg',
+                    'event_date'      => date('l, M j, Y', strtotime((string) $ev->event_date)),
+                    'event_time'      => $ev->formattedTime(),
+                    'end_date'        => !empty($ev->end_date) ? date('l, M j, Y', strtotime((string) $ev->end_date)) : null,
+                    'end_time'        => $endTimeFmt !== '' ? $endTimeFmt : null,
+                    'venue'           => $ev->venue ?: null,
+                    'location'        => $ev->location,
+                    'display_location'=> $ev->displayLocation(),
+                    'mode'            => $onlineLabels[$ev->is_online ?? 'no'] ?? 'In-person',
+                    'online_link'     => $ev->online_link ?: null,
+                    'rsvp_required'   => (bool) ($ev->rsvp_required ?? true),
+                    'max_attendees'   => $ev->max_attendees !== null ? (int) $ev->max_attendees : null,
+                    'cost_label'      => $costLabel,
+                    'is_discoverable' => (bool) ($ev->is_discoverable ?? true),
+                    'is_recurring'    => (bool) ($ev->is_recurring ?? false),
+                    'is_past'         => $isPast,
+                    'attendees_count' => count($attendees),
+                ],
+                'attendees' => $attendees,
+            ]);
+        } catch (\Throwable) {
+            return $this->json(['error' => 'Could not load event details.'], 500);
+        }
     }
 }

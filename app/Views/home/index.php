@@ -175,7 +175,10 @@
   }
 
   .drawer-post-preview .post-image {
-    margin-top: 10px;
+    margin: 10px 0 0;
+    width: 100%;
+    border-radius: var(--r-md);
+    border: 1px solid var(--border-light);
   }
 
   .drawer-post-preview .post-image img {
@@ -589,8 +592,15 @@
               <?php foreach ($posts as $idx => $post): ?>
                 <?php
                 $pid             = (int) $post->id;
+                $isAnon          = ((int) ($post->is_anonymous ?? 0)) === 1;
+                $allowComments   = ((int) ($post->allow_comments ?? 1)) === 1;
                 $postAuthor      = $post->user();
-                $authorCommunity = $postAuthor ? $postAuthor->communityLabel() : '';
+                $authorName      = $isAnon ? 'Anonymous Neighbor' : ($postAuthor->name ?? 'Community Member');
+                $authorHandle    = (!$isAnon && $postAuthor && !empty($postAuthor->handle)) ? '@' . ltrim((string) $postAuthor->handle, '@') : '';
+                $authorInitials  = $isAnon ? '?' : strtoupper(substr($authorName, 0, 2));
+                $authorCommunity = (!$isAnon && $postAuthor) ? $postAuthor->communityLabel() : '';
+                $postTypeKey     = strtolower(trim((string) ($post->post_type ?? 'general')));
+                $postTypeLabel   = method_exists($post, 'typeLabel') ? $post->typeLabel() : 'General';
                 $meta            = $postMeta[$pid] ?? ['reaction' => null, 'pinned' => false, 'reported' => false, 'saved' => false];
                 $userReaction    = $meta['reaction'];
                 $isPinned        = (bool) $meta['pinned'];
@@ -603,15 +613,24 @@
                   data-pinned="<?= $isPinned ? '1' : '0' ?>"
                   data-reported="<?= $isReported ? '1' : '0' ?>"
                   data-saved="<?= $isSaved ? '1' : '0' ?>"
+                  data-allow-comments="<?= $allowComments ? '1' : '0' ?>"
                   data-reaction="<?= e($userReaction ?? '') ?>"
                   data-order="<?= (int) $idx ?>">
                   <div class="post-header">
                     <div class="post-user-info">
                       <div class="post-profile">
-                        <p class="profile-initials"><?= e(strtoupper(substr($postAuthor->name ?? 'JD', 0, 2))) ?></p>
+                        <p class="profile-initials"><?= e($authorInitials) ?></p>
                       </div>
                       <div class="post-info">
-                        <p class="name"><?= e($postAuthor->name ?? 'Community Member') ?></p>
+                        <p class="name">
+                          <?= e($authorName) ?>
+                          <?php if ($authorHandle !== ''): ?>
+                            <span class="post-handle-inline"><?= e($authorHandle) ?></span>
+                          <?php endif; ?>
+                          <?php if ($postTypeKey !== '' && $postTypeKey !== 'general'): ?>
+                            <span class="post-type-pill"><?= e($postTypeLabel) ?></span>
+                          <?php endif; ?>
+                        </p>
                         <p class="post-meta">
                           <?php if ($authorCommunity !== '' && $authorCommunity !== 'No community set'): ?>
                             <?= e($authorCommunity) ?> &bull;
@@ -646,11 +665,31 @@
                     </div>
                   </div>
                   <div class="post-content">
+                    <?php if (!empty($post->title)): ?>
+                      <h3 class="post-card-title"><?= e($post->title) ?></h3>
+                    <?php endif; ?>
                     <p class="post-text"><?= nl2br(e($post->content)) ?></p>
                     <?php if (!empty($post->media_url)): ?>
                       <div class="post-image">
                         <img src="<?= e($post->media_url) ?>" alt="Post image" />
                       </div>
+                    <?php endif; ?>
+                    <?php if (!empty($post->video_url)): ?>
+                      <div class="post-video">
+                        <video src="<?= e($post->video_url) ?>" controls preload="metadata" playsinline></video>
+                      </div>
+                    <?php endif; ?>
+                    <?php if (!empty($post->document_url)): ?>
+                      <a class="post-doc-link" href="<?= e($post->document_url) ?>" target="_blank" rel="noopener noreferrer" download>
+                        <div class="post-doc-info">
+                          <div class="post-doc-icon"><i class="fa-solid fa-file-lines"></i></div>
+                          <div style="min-width:0;">
+                            <div class="post-doc-name"><?= e($post->document_name ?: basename((string) $post->document_url)) ?></div>
+                            <div class="post-doc-sub">Click to view or download document</div>
+                          </div>
+                        </div>
+                        <i class="fa-solid fa-download" style="color:var(--accent);"></i>
+                      </a>
                     <?php endif; ?>
                   </div>
                   <div class="post-actions">
@@ -671,9 +710,9 @@
                       <i class="<?= $userReaction === 'dislike' ? 'fa-solid' : 'fa-regular' ?> fa-thumbs-down"></i>
                       <span class="js-dislike-count"><?= (int) ($post->dislikes_count ?? 0) ?></span>
                     </button>
-                    <button type="button" class="post-action-btn js-comment-btn" aria-label="View comments">
-                      <i class="fa-regular fa-comment"></i>
-                      <span class="js-comment-label"><?= (int) ($post->comments_count ?? 0) ?> Comments</span>
+                    <button type="button" class="post-action-btn js-comment-btn<?= $allowComments ? '' : ' post-comments-disabled-pill' ?>" aria-label="<?= $allowComments ? 'View comments' : 'Comments disabled' ?>">
+                      <i class="<?= $allowComments ? 'fa-regular fa-comment' : 'fa-solid fa-comment-slash' ?>"></i>
+                      <span class="js-comment-label"><?= $allowComments ? ((int) ($post->comments_count ?? 0) . ' Comments') : 'Comments off' ?></span>
                     </button>
                     <button type="button" class="post-action-btn js-share-btn" aria-label="Share post">
                       <i class="fa-solid fa-share-nodes"></i>
@@ -1129,12 +1168,18 @@
               <p class="profile-initials">${esc(p.initials || "U")}</p>
             </div>
             <div class="post-info">
-              <p class="name">${esc(p.author_name || "Community Member")}</p>
+              <p class="name">
+                ${esc(p.author_name || "Community Member")}
+                ${p.author_handle ? `<span class="post-handle-inline">@${esc(String(p.author_handle).replace(/^@+/, ""))}</span>` : ""}
+              </p>
               <p class="post-meta">${esc(metaParts.join(" • "))}</p>
             </div>
           </div>
+          ${p.title ? `<h3 class="post-card-title" style="margin-top:10px;">${esc(p.title)}</h3>` : ""}
           <p class="post-text">${esc(p.content || "").replace(/\r?\n/g, "<br>")}</p>
-          ${p.media_url ? `<div class="post-image"><img src="${esc(p.media_url)}" alt="Post image" /></div>` : ""}
+          ${p.media_url ? `<div class="post-image" style="margin:10px 0 0;width:100%;"><img src="${esc(p.media_url)}" alt="Post image" /></div>` : ""}
+          ${p.video_url ? `<div class="post-video" style="margin:10px 0 0;width:100%;border-radius:var(--r-md);"><video src="${esc(p.video_url)}" controls preload="metadata" playsinline></video></div>` : ""}
+          ${p.document_url ? `<a class="post-doc-link" href="${esc(p.document_url)}" target="_blank" rel="noopener noreferrer" download><div class="post-doc-info"><div class="post-doc-icon"><i class="fa-solid fa-file-lines"></i></div><div style="min-width:0;"><div class="post-doc-name">${esc(p.document_name || "Document")}</div><div class="post-doc-sub">Click to view or download</div></div></div><i class="fa-solid fa-download" style="color:var(--accent);"></i></a>` : ""}
           <div class="drawer-engagement-row">
             <button type="button"
                     class="post-action-btn js-react-btn${p.user_reaction === "like" ? " is-active-like" : ""}"
@@ -1164,6 +1209,21 @@
             <span class="drawer-engagement-stat js-drawer-comment-stat">${p.comments_count} Comment${p.comments_count === 1 ? "" : "s"}</span>
           </div>
         `;
+
+        if (commentForm) {
+          const allowComm = p.allow_comments !== false;
+          commentInput.disabled = !allowComm;
+          commentSubmit.disabled = !allowComm;
+          commentInput.placeholder = allowComm ? "Write a comment..." : "Comments have been disabled by the author.";
+          if (commentError) {
+            if (!allowComm) {
+              commentError.textContent = "Comments are disabled for this post.";
+              commentError.hidden = false;
+            } else {
+              commentError.hidden = true;
+            }
+          }
+        }
 
         if (commentsHeading) commentsHeading.textContent = `Comments (${p.comments_count})`;
         renderCommentsList(data.comments || []);

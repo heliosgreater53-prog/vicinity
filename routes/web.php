@@ -12,6 +12,7 @@ use App\Controllers\GroupController;
 use App\Controllers\HomeController;
 use App\Controllers\NotificationController;
 use App\Controllers\PageController;
+use App\Controllers\PeopleController;
 use App\Controllers\PostController;
 use App\Controllers\SavedController;
 use App\Controllers\SearchController;
@@ -67,6 +68,13 @@ $router->post('/businesses', [BusinessController::class, 'store'])
     ->middleware('AuthMiddleware')
     ->middleware('CsrfMiddleware')
     ->name('businesses.store');
+$router->post('/businesses/:id/update', [BusinessController::class, 'update'])
+    ->middleware('AuthMiddleware')
+    ->middleware('CsrfMiddleware')
+    ->name('businesses.update');
+$router->post('/api/businesses/:id/follow', [BusinessController::class, 'toggleFollow'])
+    ->middleware('AuthMiddleware')
+    ->middleware('CsrfMiddleware');
 $router->get('/businesses/:id', [BusinessController::class, 'detail'])
     ->middleware('AuthMiddleware')
     ->name('businesses.detail');
@@ -156,6 +164,13 @@ $router->post('/events', [EventController::class, 'store'])
     ->middleware('CsrfMiddleware')
     ->name('events.store');
 
+// Events RSVP & Details API (JSON)
+$router->post('/api/events/:id/rsvp', [EventController::class, 'toggleRsvp'])
+    ->middleware('AuthMiddleware')
+    ->middleware('CsrfMiddleware');
+$router->get('/api/events/:id/details', [EventController::class, 'details'])
+    ->middleware('AuthMiddleware');
+
 // -----------------------------------------------------------------------------
 // Posts
 // -----------------------------------------------------------------------------
@@ -167,7 +182,10 @@ $router->post('/posts', [PostController::class, 'store'])
     ->middleware('CsrfMiddleware')
     ->name('posts.store');
 
-// Post Interactions API (JSON)
+// Post Upload & Interactions API (JSON)
+$router->post('/api/posts/upload-media', [PostController::class, 'uploadMedia'])
+    ->middleware('AuthMiddleware')
+    ->middleware('CsrfMiddleware');
 $router->get('/api/posts/:id/comments', [PostController::class, 'comments'])
     ->middleware('AuthMiddleware');
 $router->post('/api/posts/:id/comments', [PostController::class, 'storeComment'])
@@ -200,9 +218,106 @@ $router->post('/settings', [SettingsController::class, 'update'])
     ->middleware('CsrfMiddleware')
     ->name('settings.update');
 
+$router->post('/settings/password', [SettingsController::class, 'updatePassword'])
+    ->middleware('AuthMiddleware')
+    ->middleware('CsrfMiddleware')
+    ->name('settings.password');
+
+// Real-time Settings API (JSON)
+$router->post('/api/settings/profile', [SettingsController::class, 'apiUpdateProfile'])
+    ->middleware('AuthMiddleware')
+    ->middleware('CsrfMiddleware');
+$router->post('/api/settings/password', [SettingsController::class, 'apiUpdatePassword'])
+    ->middleware('AuthMiddleware')
+    ->middleware('CsrfMiddleware');
+$router->post('/api/settings/avatar', [SettingsController::class, 'apiUploadAvatar'])
+    ->middleware('AuthMiddleware')
+    ->middleware('CsrfMiddleware');
+$router->post('/api/settings/avatar/remove', [SettingsController::class, 'apiRemoveAvatar'])
+    ->middleware('AuthMiddleware')
+    ->middleware('CsrfMiddleware');
+$router->post('/api/settings/preferences', [SettingsController::class, 'apiSavePreferences'])
+    ->middleware('AuthMiddleware')
+    ->middleware('CsrfMiddleware');
+$router->post('/api/settings/community', [SettingsController::class, 'apiChangeCommunity'])
+    ->middleware('AuthMiddleware')
+    ->middleware('CsrfMiddleware');
+$router->get('/api/settings/block-candidates', [SettingsController::class, 'apiBlockCandidates'])
+    ->middleware('AuthMiddleware');
+$router->post('/api/settings/blocked-users', [SettingsController::class, 'apiUpdateBlockedUsers'])
+    ->middleware('AuthMiddleware')
+    ->middleware('CsrfMiddleware');
+$router->post('/api/settings/muted-keywords', [SettingsController::class, 'apiUpdateMutedKeywords'])
+    ->middleware('AuthMiddleware')
+    ->middleware('CsrfMiddleware');
+$router->post('/api/settings/connected-apps/revoke', [SettingsController::class, 'apiRevokeApp'])
+    ->middleware('AuthMiddleware')
+    ->middleware('CsrfMiddleware');
+$router->get('/api/settings/export-data', [SettingsController::class, 'apiExportData'])
+    ->middleware('AuthMiddleware');
+$router->post('/api/settings/delete-account', [SettingsController::class, 'apiDeleteAccount'])
+    ->middleware('AuthMiddleware')
+    ->middleware('CsrfMiddleware');
+
 $router->get('/notifications', [NotificationController::class, 'index'])
     ->middleware('AuthMiddleware')
     ->name('notifications.index');
 $router->post('/notifications/read-all', [NotificationController::class, 'markAllRead'])
+    ->middleware('AuthMiddleware')
+    ->middleware('CsrfMiddleware');
+
+// Real-time Notifications API (JSON)
+$router->get('/api/notifications/feed', [NotificationController::class, 'feed'])
+    ->middleware('AuthMiddleware');
+$router->post('/api/notifications/read-all', [NotificationController::class, 'apiMarkAllRead'])
+    ->middleware('AuthMiddleware')
+    ->middleware('CsrfMiddleware');
+$router->post('/api/notifications/clear', [NotificationController::class, 'clearAll'])
+    ->middleware('AuthMiddleware')
+    ->middleware('CsrfMiddleware');
+$router->post('/api/notifications/:id/read', [NotificationController::class, 'markRead'])
+    ->middleware('AuthMiddleware')
+    ->middleware('CsrfMiddleware');
+$router->post('/api/notifications/:id/toggle', [NotificationController::class, 'toggleRead'])
+    ->middleware('AuthMiddleware')
+    ->middleware('CsrfMiddleware');
+
+// -----------------------------------------------------------------------------
+// People, Friends & Real-Time Messenger
+// -----------------------------------------------------------------------------
+$router->get('/people', [PeopleController::class, 'index'])
+    ->middleware('AuthMiddleware')
+    ->name('people.index');
+$router->get('/people/:id', [PeopleController::class, 'profile'])
+    ->middleware('AuthMiddleware')
+    ->name('people.show');
+
+$router->get('/api/people/state', [PeopleController::class, 'state'])
+    ->middleware('AuthMiddleware');
+$router->post('/api/people/requests/:id/accept', [PeopleController::class, 'acceptRequest'])
+    ->middleware('AuthMiddleware')
+    ->middleware('CsrfMiddleware');
+$router->post('/api/people/requests/:id/decline', [PeopleController::class, 'declineRequest'])
+    ->middleware('AuthMiddleware')
+    ->middleware('CsrfMiddleware');
+$router->post('/api/people/:id/add', [PeopleController::class, 'addFriend'])
+    ->middleware('AuthMiddleware')
+    ->middleware('CsrfMiddleware');
+$router->post('/api/people/:id/cancel', [PeopleController::class, 'cancelRequest'])
+    ->middleware('AuthMiddleware')
+    ->middleware('CsrfMiddleware');
+$router->post('/api/people/:id/unfriend', [PeopleController::class, 'unfriend'])
+    ->middleware('AuthMiddleware')
+    ->middleware('CsrfMiddleware');
+$router->post('/api/people/:id/block', [PeopleController::class, 'block'])
+    ->middleware('AuthMiddleware')
+    ->middleware('CsrfMiddleware');
+
+// Real-time Direct Messenger API (JSON)
+$router->get('/api/messages/contacts', [PeopleController::class, 'messagesContacts'])
+    ->middleware('AuthMiddleware');
+$router->get('/api/messages/:id', [PeopleController::class, 'conversation'])
+    ->middleware('AuthMiddleware');
+$router->post('/api/messages/:id', [PeopleController::class, 'sendDirectMessage'])
     ->middleware('AuthMiddleware')
     ->middleware('CsrfMiddleware');

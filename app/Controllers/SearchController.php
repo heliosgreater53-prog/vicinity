@@ -80,7 +80,7 @@ class SearchController extends Controller
             $commParam  = $userId;
         }
 
-        $sql = "SELECT p.id, p.content, p.feed, p.community_id, p.created_at,
+        $sql = "SELECT p.id, p.title, p.content, p.feed, p.community_id, p.is_anonymous, p.created_at,
                        u.name AS author_name,
                        c.name AS group_name
                   FROM posts p
@@ -93,7 +93,7 @@ class SearchController extends Controller
                              WHERE cm.community_id = p.community_id AND cm.user_id = :uid_group
                         ))
                  )
-                   AND (p.content LIKE :q1 ESCAPE '\\\\' OR u.name LIKE :q2 ESCAPE '\\\\')
+                   AND (p.content LIKE :q1 ESCAPE '\\\\' OR p.title LIKE :q3 ESCAPE '\\\\' OR (p.is_anonymous = 0 AND u.name LIKE :q2 ESCAPE '\\\\'))
                  ORDER BY p.created_at DESC, p.id DESC
                  LIMIT 4";
 
@@ -103,12 +103,16 @@ class SearchController extends Controller
             ':uid_group' => $userId,
             ':q1'        => $like,
             ':q2'        => $like,
+            ':q3'        => $like,
         ]);
 
         return array_map(function (array $row): array {
+            $rawTitle = trim((string) ($row['title'] ?? ''));
             $content = trim(preg_replace('/\s+/', ' ', (string) $row['content']));
-            $snippet = mb_strlen($content) > 72 ? mb_substr($content, 0, 72) . '…' : $content;
-            $author  = $row['author_name'] ?: 'Community Member';
+            $baseText = $rawTitle !== '' ? ($rawTitle . ': ' . $content) : $content;
+            $snippet = mb_strlen($baseText) > 72 ? mb_substr($baseText, 0, 72) . '…' : $baseText;
+            $isAnon  = ((int) ($row['is_anonymous'] ?? 0)) === 1;
+            $author  = $isAnon ? 'Anonymous Neighbor' : ($row['author_name'] ?: 'Community Member');
             $where   = $row['feed'] === 'group' && !empty($row['group_name'])
                 ? $row['group_name']
                 : 'Community Feed';

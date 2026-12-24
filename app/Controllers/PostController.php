@@ -7,6 +7,7 @@ namespace App\Controllers;
 use App\Models\Community;
 use App\Models\Post;
 use App\Models\User;
+use App\Services\NotificationService;
 use Core\Controller;
 use Core\Database;
 use Core\Request;
@@ -14,20 +15,277 @@ use Core\Response;
 
 class PostController extends Controller
 {
-    public function create(): Response
+    private const ALLOWED_IMAGE_MIME = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
+    private const ALLOWED_VIDEO_MIME = [
+        'video/mp4',
+        'video/webm',
+        'video/ogg',
+        'video/quicktime',
+        'video/x-msvideo',
+        'video/x-matroska',
+    ];
+    private const ALLOWED_DOC_MIME = [
+        'application/pdf',
+        'application/msword',
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        'text/plain',
+        'application/zip',
+        'application/octet-stream', // some DOCX/DOC probes on Windows return zip/octet-stream; checked alongside ext
+    ];
+
+    private const MAX_IMAGE_SIZE = 6 * 1024 * 1024;   // 6 MB
+    private const MAX_VIDEO_SIZE = 50 * 1024 * 1024;  // 50 MB
+    private const MAX_DOC_SIZE   = 10 * 1024 * 1024;  // 10 MB
+
+    private const MEDIA_UPLOAD_DIR = 'uploads/posts';
+
+    public function create(Request $request): Response
     {
-        // Load all communities so the "Post To" select is populated from real data
         $communities = [];
         try {
             $communities = Community::hydrateAll(Community::query()->latest()->get());
         } catch (\Throwable) {
-            // Graceful fallback — form still works, just no group options
+            // Graceful fallback
         }
 
         return $this->view('posts.create', [
-            'title'       => 'Create a Post – Vicinity',
-            'communities' => $communities,
+            'title'               => 'Create a Post – Vicinity',
+            'communities'         => $communities,
+            'selectedDestination' => trim((string) ($request->get('destination') ?? 'feed')),
         ]);
+    }
+
+    /**
+     * POST /api/posts/upload-media?kind=image|video|document
+     * Supports fast chunked multipart FormData (`chunk_b64`, `chunk_index`, `total_chunks`, `upload_id`)
+     * as well as single-request FormData/JSON payloads. Avoids broken upload_tmp_dir & mod_fcgid pipe hangs.
+     */
+    public function uploadMedia(Request $request): Response
+    {
+        if (!auth()->check()) {
+            return $this->json(['error' => 'Unauthorized'], 401);
+        }
+
+        $userId = (int) auth()->id();
+
+        // Release PHP session file lock immediately so concurrent pollers or subsequent chunks never stall
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_write_close();
+        }
+
+        $kind = strtolower(trim((string) ($request->post('kind') ?? $request->get('kind') ?? $request->header('X-File-Kind') ?? 'image')));
+        if (!in_array($kind, ['image', 'video', 'document'], true)) {
+            return $this->json(['error' => 'Unsupported attachment kind.'], 422);
+        }
+
+        $origName = trim((string) ($request->post('filename') ?? $request->header('X-File-Name') ?? $request->get('filename') ?? ''));
+        $origName = rawurldecode($origName);
+        $baseName = basename(str_replace('\\', '/', $origName));
+        if ($baseName === '' || $baseName === '.' || $baseName === '..') {
+            $baseName = $kind . '_attachment';
+        }
+        $clientExt = strtolower(pathinfo($baseName, PATHINFO_EXTENSION));
+
+        $maxSize = match ($kind) {
+            'video'    => self::MAX_VIDEO_SIZE,
+            'document' => self::MAX_DOC_SIZE,
+            default    => self::MAX_IMAGE_SIZE,
+        };
+
+        $uploadRoot = dirname(__DIR__, 2) . '/public/' . self::MEDIA_UPLOAD_DIR;
+        if (!is_dir($uploadRoot)) {
+            mkdir($uploadRoot, 0755, true);
+        }
+
+        // ── Mode A: Chunked FormData upload ──────────────────────────────────
+        $uploadId    = preg_replace('/[^a-zA-Z0-9_-]/', '', (string) ($request->post('upload_id') ?? '')) ?? '';
+        $chunkIndex  = $request->post('chunk_index');
+        $totalChunks = $request->post('total_chunks');
+        $chunkB64    = (string) ($request->post('chunk_b64') ?? '');
+
+        if ($uploadId !== '' && $chunkIndex !== null && $totalChunks !== null) {
+            $idx   = (int) $chunkIndex;
+            $total = (int) $totalChunks;
+            if ($idx < 0 || $total < 1 || $idx >= $total || $total > 300) {
+                return $this->json(['error' => 'Invalid upload chunk metadata.'], 422);
+            }
+
+            if (str_starts_with($chunkB64, 'data:')) {
+                $commaPos = strpos($chunkB64, ',');
+                $chunkB64 = $commaPos !== false ? substr($chunkB64, $commaPos + 1) : '';
+            }
+            $chunkBin = $chunkB64 !== '' ? base64_decode($chunkB64, true) : '';
+            if ($chunkBin === false || $chunkBin === '') {
+                return $this->json(['error' => 'Empty or invalid upload chunk.'], 422);
+            }
+
+            $chunksDir = $uploadRoot . '/.chunks';
+            if (!is_dir($chunksDir)) {
+                mkdir($chunksDir, 0755, true);
+            }
+
+            $partPath = $chunksDir . '/' . $userId . '_' . $uploadId . '.part';
+            if ($idx === 0) {
+                @unlink($partPath);
+            } elseif (!is_file($partPath)) {
+                return $this->json(['error' => 'Upload session expired. Please retry.'], 422);
+            }
+
+            $curSize = is_file($partPath) ? (int) filesize($partPath) : 0;
+            if ($curSize + strlen($chunkBin) > $maxSize) {
+                @unlink($partPath);
+                $mb = (int) round($maxSize / (1024 * 1024));
+                return $this->json(['error' => "File exceeds {$mb} MB limit for {$kind}s."], 422);
+            }
+
+            if (file_put_contents($partPath, $chunkBin, FILE_APPEND | LOCK_EX) === false) {
+                @unlink($partPath);
+                return $this->json(['error' => 'Could not write upload chunk.'], 500);
+            }
+
+            // Still waiting for more chunks
+            if ($idx < $total - 1) {
+                return $this->json([
+                    'ok'           => true,
+                    'complete'     => false,
+                    'chunk_index'  => $idx,
+                    'total_chunks' => $total,
+                ]);
+            }
+
+            // Final chunk received -> validate MIME from disk file and move into place
+            $finfo = finfo_open(FILEINFO_MIME_TYPE);
+            $mime  = $finfo ? (string) finfo_file($finfo, $partPath) : '';
+            if ($finfo) {
+                finfo_close($finfo);
+            }
+
+            $ext = $this->validateMimeAndResolveExt($kind, $mime, $clientExt, $errorMsg);
+            if ($ext === null) {
+                @unlink($partPath);
+                return $this->json(['error' => $errorMsg], 422);
+            }
+
+            $finalSize = (int) filesize($partPath);
+            $prefix = match ($kind) {
+                'video'    => 'video_',
+                'document' => 'doc_',
+                default    => 'post_',
+            };
+            $filename = $prefix . $userId . '_' . time() . '_' . bin2hex(random_bytes(4)) . '.' . $ext;
+            $destPath = $uploadRoot . '/' . $filename;
+
+            if (!@rename($partPath, $destPath)) {
+                if (!@copy($partPath, $destPath)) {
+                    @unlink($partPath);
+                    return $this->json(['error' => 'Failed to finalize uploaded file.'], 500);
+                }
+                @unlink($partPath);
+            }
+
+            return $this->json([
+                'ok'        => true,
+                'complete'  => true,
+                'kind'      => $kind,
+                'url'       => '/' . self::MEDIA_UPLOAD_DIR . '/' . $filename,
+                'file_name' => $baseName,
+                'size'      => $finalSize,
+            ]);
+        }
+
+        // ── Mode B: Single-request FormData (`data`), JSON base64, or raw php://input ──
+        $binary   = '';
+        $jsonData = (string) ($request->post('data') ?? $request->json('data') ?? '');
+        if ($jsonData !== '' && preg_match('#^data:[^;]+;base64,(.+)$#s', $jsonData, $m)) {
+            $decoded = base64_decode($m[1], true);
+            $binary  = $decoded !== false ? $decoded : '';
+        } else {
+            $raw = file_get_contents('php://input');
+            if ($raw !== false) {
+                $binary = $raw;
+            }
+        }
+
+        if ($binary === '') {
+            return $this->json(['error' => 'No file data received.'], 422);
+        }
+
+        if (strlen($binary) > $maxSize) {
+            $mb = (int) round($maxSize / (1024 * 1024));
+            return $this->json(['error' => "File exceeds {$mb} MB limit for {$kind}s."], 422);
+        }
+
+        $finfo = finfo_open(FILEINFO_MIME_TYPE);
+        $mime  = $finfo ? (string) finfo_buffer($finfo, $binary) : '';
+        if ($finfo) {
+            finfo_close($finfo);
+        }
+
+        $ext = $this->validateMimeAndResolveExt($kind, $mime, $clientExt, $errorMsg);
+        if ($ext === null) {
+            return $this->json(['error' => $errorMsg], 422);
+        }
+
+        $prefix = match ($kind) {
+            'video'    => 'video_',
+            'document' => 'doc_',
+            default    => 'post_',
+        };
+        $filename = $prefix . $userId . '_' . time() . '_' . bin2hex(random_bytes(4)) . '.' . $ext;
+        $destPath = $uploadRoot . '/' . $filename;
+
+        if (file_put_contents($destPath, $binary) === false) {
+            return $this->json(['error' => 'Failed to save uploaded file.'], 500);
+        }
+
+        return $this->json([
+            'ok'        => true,
+            'complete'  => true,
+            'kind'      => $kind,
+            'url'       => '/' . self::MEDIA_UPLOAD_DIR . '/' . $filename,
+            'file_name' => $baseName,
+            'size'      => strlen($binary),
+        ]);
+    }
+
+    private function validateMimeAndResolveExt(string $kind, string $mime, string $clientExt, ?string &$errorMsg = null): ?string
+    {
+        $errorMsg = null;
+
+        if ($kind === 'image') {
+            if (!in_array($mime, self::ALLOWED_IMAGE_MIME, true)) {
+                $errorMsg = 'Photo must be JPG, PNG, GIF, or WebP.';
+                return null;
+            }
+            return $this->extensionForImageMime($mime);
+        }
+
+        if ($kind === 'video') {
+            $validExts = ['mp4', 'webm', 'ogg', 'ogv', 'mov', 'avi', 'mkv'];
+            if (in_array($mime, self::ALLOWED_VIDEO_MIME, true)) {
+                return $this->extensionForVideoMime($mime, $clientExt);
+            }
+            if (in_array($clientExt, $validExts, true) && (str_starts_with($mime, 'video/') || $mime === 'application/octet-stream')) {
+                return $clientExt;
+            }
+            $errorMsg = 'Video must be MP4, WebM, MOV, or OGG format.';
+            return null;
+        }
+
+        $validDocExts = ['pdf', 'doc', 'docx', 'txt'];
+        if (!in_array($clientExt, $validDocExts, true) && $mime !== 'application/pdf') {
+            $errorMsg = 'Document must be a PDF, DOC, DOCX, or TXT file.';
+            return null;
+        }
+        if ($mime === 'application/pdf') {
+            return 'pdf';
+        }
+        if (in_array($mime, self::ALLOWED_DOC_MIME, true) && in_array($clientExt, $validDocExts, true)) {
+            return $clientExt;
+        }
+
+        $errorMsg = 'Unsupported document format.';
+        return null;
     }
 
     public function store(Request $request): Response
@@ -38,21 +296,18 @@ class PostController extends Controller
 
         if (!empty($errors)) {
             session()->flash('errors', $errors);
+            session()->flash('_old_title', $request->post('title'));
             session()->flash('_old_content', $request->post('content'));
             return $this->back();
         }
 
-        // ── Resolve destination ──────────────────────────────────────────────
-        // The "Post To" select sends:
-        //   "feed"          → main community feed
-        //   a numeric id    → that community's group feed
-        $destination = trim($request->post('destination') ?? 'feed');
-
+        // Resolve destination ("feed" -> main, numeric id -> group)
+        $destination = trim((string) ($request->post('destination') ?? 'feed'));
         $feed        = 'main';
         $communityId = null;
+        $community   = null;
 
         if ($destination !== 'feed' && ctype_digit($destination) && (int) $destination > 0) {
-            // Verify the community actually exists (prevents injection of arbitrary ids)
             try {
                 $community = Community::find((int) $destination);
             } catch (\Throwable) {
@@ -64,25 +319,88 @@ class PostController extends Controller
                 $communityId = (int) $destination;
             }
         }
-        // ────────────────────────────────────────────────────────────────────
+
+        $postType = strtolower(trim((string) ($request->post('type') ?? 'general')));
+        if (!array_key_exists($postType, Post::TYPE_LABELS)) {
+            $postType = 'general';
+        }
+        $title = trim((string) ($request->post('title') ?? ''));
+        if (mb_strlen($title) > 120) {
+            $title = mb_substr($title, 0, 120);
+        }
+
+        $allowComments = $request->post('allowComments') ? 1 : 0;
+        $isAnonymous   = $request->post('anonymousPost') ? 1 : 0;
+        $notifyMembers = $request->post('notifyMembers') ? 1 : 0;
 
         try {
-            Post::create([
-                'user_id'        => auth()->id() ?? 1,
+            $actorId  = (int) (auth()->id() ?? 1);
+            $mediaUrl = $this->resolveImageUpload($request, $actorId);
+            $videoUrl = $this->resolveVideoUpload($request, $actorId);
+            [$docUrl, $docName] = $this->resolveDocumentUpload($request, $actorId);
+
+            $post = Post::create([
+                'user_id'        => $actorId,
+                'post_type'      => $postType,
+                'title'          => $title !== '' ? $title : null,
                 'content'        => $request->post('content'),
-                'media_url'      => $request->post('media_url') ?: null,
+                'media_url'      => $mediaUrl,
+                'video_url'      => $videoUrl,
+                'document_url'   => $docUrl,
+                'document_name'  => $docName,
                 'likes_count'    => 0,
                 'dislikes_count' => 0,
                 'comments_count' => 0,
+                'allow_comments' => $allowComments,
+                'is_anonymous'   => $isAnonymous,
+                'notify_members' => $notifyMembers,
                 'feed'           => $feed,
                 'community_id'   => $communityId,
             ]);
+
+            // Notify members / neighbors ONLY if notifyMembers setting is enabled
+            if ($notifyMembers === 1) {
+                $actor       = auth()->user();
+                $displayName = $isAnonymous === 1 ? 'Anonymous Neighbor' : ($actor->name ?? 'A neighbor');
+                $rawText     = trim((string) $request->post('content'));
+                $snippet     = mb_strlen($rawText) > 95 ? mb_substr($rawText, 0, 92) . '...' : $rawText;
+
+                if ($feed === 'group' && $communityId !== null) {
+                    $groupName  = $community->name ?? 'your group';
+                    $recipients = NotificationService::groupMemberIds($communityId, $actorId);
+                    NotificationService::notifyUsers($recipients, [
+                        'title'      => "New post in {$groupName}",
+                        'message'    => "{$displayName} posted: \"{$snippet}\"",
+                        'type'       => 'group_post',
+                        'category'   => 'posts',
+                        'icon'       => 'fa-solid fa-comments',
+                        'icon_color' => '#2b7a78',
+                        'actor_id'   => $isAnonymous === 1 ? null : $actorId,
+                        'link'       => "/community?group={$communityId}&post=" . (int) $post->id,
+                    ]);
+                } else {
+                    $commLabel  = $actor ? $actor->communityLabel() : 'your community';
+                    $recipients = NotificationService::communityNeighborIds($actorId);
+                    NotificationService::notifyUsers($recipients, [
+                        'title'      => "New post in {$commLabel}",
+                        'message'    => "{$displayName} posted: \"{$snippet}\"",
+                        'type'       => 'main_post',
+                        'category'   => 'posts',
+                        'icon'       => 'fa-solid fa-newspaper',
+                        'icon_color' => '#36a036',
+                        'actor_id'   => $isAnonymous === 1 ? null : $actorId,
+                        'link'       => '/home?post=' . (int) $post->id,
+                    ]);
+                }
+            }
+
             session()->flash('success', 'Your post has been shared!');
         } catch (\Throwable $e) {
-            session()->flash('success', 'Post shared successfully!');
+            error_log('Post store error: ' . $e->getMessage());
+            session()->flash('error', 'Failed to publish post. Please try again.');
+            return $this->back();
         }
 
-        // Redirect to group feed or main feed
         return $this->redirect($feed === 'group' ? '/community#feed' : '/home');
     }
 
@@ -101,7 +419,8 @@ class PostController extends Controller
             $pdo = Database::getInstance()->getPdo();
 
             $pStmt = $pdo->prepare(
-                "SELECT p.*, u.name AS author_name, u.location AS author_location, u.lga AS author_lga,
+                "SELECT p.*, u.name AS author_name, u.handle AS author_handle,
+                        u.location AS author_location, u.lga AS author_lga,
                         pr.reaction AS user_reaction
                    FROM posts p
                    LEFT JOIN users u ON u.id = p.user_id
@@ -115,6 +434,9 @@ class PostController extends Controller
             if (!$postRow) {
                 return $this->json(['error' => 'Post not found'], 404);
             }
+
+            $isAnon = ((int) ($postRow['is_anonymous'] ?? 0)) === 1;
+            $allowComments = ((int) ($postRow['allow_comments'] ?? 1)) === 1;
 
             $authorObj = User::hydrate([
                 'name'     => $postRow['author_name'] ?? 'Community Member',
@@ -146,17 +468,28 @@ class PostController extends Controller
                 ];
             }, $commentRows);
 
-            $authorName = $postRow['author_name'] ?: 'Community Member';
+            $authorName = $isAnon ? 'Anonymous Neighbor' : ($postRow['author_name'] ?: 'Community Member');
+            $authorInitials = $isAnon ? '?' : strtoupper(substr($authorName, 0, 2));
+            $postType = strtolower((string) ($postRow['post_type'] ?? 'general'));
 
             return $this->json([
                 'post' => [
                     'id'              => (int) $postRow['id'],
                     'author_name'     => $authorName,
-                    'initials'        => strtoupper(substr($authorName, 0, 2)),
-                    'community_label' => $authorObj->communityLabel(),
+                    'author_handle'   => $isAnon ? null : ($postRow['author_handle'] ?: null),
+                    'initials'        => $authorInitials,
+                    'community_label' => $isAnon ? 'Anonymous Post' : $authorObj->communityLabel(),
                     'created_label'   => date('M j, Y', strtotime((string) $postRow['created_at'])),
+                    'post_type'       => $postType,
+                    'post_type_label' => Post::TYPE_LABELS[$postType] ?? 'General',
+                    'title'           => $postRow['title'] ?? null,
                     'content'         => $postRow['content'],
                     'media_url'       => $postRow['media_url'],
+                    'video_url'       => $postRow['video_url'] ?? null,
+                    'document_url'    => $postRow['document_url'] ?? null,
+                    'document_name'   => $postRow['document_name'] ?? null,
+                    'allow_comments'  => $allowComments,
+                    'is_anonymous'    => $isAnon,
                     'likes_count'     => (int) ($postRow['likes_count'] ?? 0),
                     'dislikes_count'  => (int) ($postRow['dislikes_count'] ?? 0),
                     'comments_count'  => (int) ($postRow['comments_count'] ?? count($comments)),
@@ -192,8 +525,13 @@ class PostController extends Controller
             $db  = Database::getInstance();
             $pdo = $db->getPdo();
 
-            if (!$db->table('posts')->find($postId)) {
+            $postRow = $db->table('posts')->find($postId);
+            if (!$postRow) {
                 return $this->json(['error' => 'Post not found.'], 404);
+            }
+
+            if (array_key_exists('allow_comments', $postRow) && (int) $postRow['allow_comments'] === 0) {
+                return $this->json(['error' => 'Comments are disabled for this post.'], 403);
             }
 
             $createdAt = now();
@@ -214,6 +552,25 @@ class PostController extends Controller
 
             $userRow = $db->table('users')->select('name')->find($userId);
             $name    = $userRow['name'] ?? 'Community Member';
+
+            $postOwnerId = (int) ($postRow['user_id'] ?? 0);
+            if ($postOwnerId > 0 && $postOwnerId !== $userId) {
+                $cSnippet = mb_strlen($content) > 90 ? mb_substr($content, 0, 87) . '...' : $content;
+                $postLink = (($postRow['feed'] ?? 'main') === 'group' && !empty($postRow['community_id']))
+                    ? '/community?group=' . (int) $postRow['community_id'] . '&post=' . $postId
+                    : '/home?post=' . $postId;
+
+                NotificationService::notifyUser($postOwnerId, [
+                    'title'      => "{$name} commented on your post",
+                    'message'    => "\"{$cSnippet}\"",
+                    'type'       => 'post_comment',
+                    'category'   => 'posts',
+                    'icon'       => 'fa-solid fa-comment',
+                    'icon_color' => '#2b7a78',
+                    'actor_id'   => $userId,
+                    'link'       => $postLink,
+                ]);
+            }
 
             return $this->json([
                 'ok'             => true,
@@ -255,7 +612,7 @@ class PostController extends Controller
 
             $result = $db->transaction(function () use ($pdo, $postId, $userId, $reaction): ?array {
                 $pStmt = $pdo->prepare(
-                    "SELECT id, likes_count, dislikes_count FROM posts WHERE id = :pid FOR UPDATE"
+                    "SELECT id, user_id, content, feed, community_id, likes_count, dislikes_count FROM posts WHERE id = :pid FOR UPDATE"
                 );
                 $pStmt->execute([':pid' => $postId]);
                 $post = $pStmt->fetch(\PDO::FETCH_ASSOC);
@@ -278,7 +635,6 @@ class PostController extends Controller
                 if ($existing) {
                     $prev = $existing['reaction'];
                     if ($prev === $reaction) {
-                        // Toggle off existing reaction
                         $pdo->prepare("DELETE FROM post_reactions WHERE id = :id")
                             ->execute([':id' => (int) $existing['id']]);
                         if ($reaction === 'like') {
@@ -288,7 +644,6 @@ class PostController extends Controller
                         }
                         $newReaction = null;
                     } else {
-                        // Switch between like <-> dislike
                         $pdo->prepare("UPDATE post_reactions SET reaction = :r, updated_at = NOW() WHERE id = :id")
                             ->execute([':r' => $reaction, ':id' => (int) $existing['id']]);
                         if ($reaction === 'like') {
@@ -322,6 +677,10 @@ class PostController extends Controller
                     'user_reaction'  => $newReaction,
                     'likes_count'    => $likes,
                     'dislikes_count' => $dislikes,
+                    '_post_owner_id' => (int) ($post['user_id'] ?? 0),
+                    '_post_content'  => (string) ($post['content'] ?? ''),
+                    '_post_feed'     => (string) ($post['feed'] ?? 'main'),
+                    '_post_comm_id'  => $post['community_id'] ?? null,
                 ];
             });
 
@@ -329,6 +688,29 @@ class PostController extends Controller
                 return $this->json(['error' => 'Post not found.'], 404);
             }
 
+            $ownerId = (int) ($result['_post_owner_id'] ?? 0);
+            if ($result['user_reaction'] === 'like' && $ownerId > 0 && $ownerId !== $userId) {
+                $actorRow  = $db->table('users')->select('name')->find($userId);
+                $actorName = $actorRow['name'] ?? 'A neighbor';
+                $rawText   = trim((string) ($result['_post_content'] ?? ''));
+                $snippet   = mb_strlen($rawText) > 85 ? mb_substr($rawText, 0, 82) . '...' : $rawText;
+                $postLink  = (($result['_post_feed'] ?? 'main') === 'group' && !empty($result['_post_comm_id']))
+                    ? '/community?group=' . (int) $result['_post_comm_id'] . '&post=' . $postId
+                    : '/home?post=' . $postId;
+
+                NotificationService::notifyUser($ownerId, [
+                    'title'      => "{$actorName} liked your post",
+                    'message'    => "{$actorName} reacted to: \"{$snippet}\"",
+                    'type'       => 'post_like',
+                    'category'   => 'posts',
+                    'icon'       => 'fa-solid fa-thumbs-up',
+                    'icon_color' => '#36a036',
+                    'actor_id'   => $userId,
+                    'link'       => $postLink,
+                ]);
+            }
+
+            unset($result['_post_owner_id'], $result['_post_content'], $result['_post_feed'], $result['_post_comm_id']);
             return $this->json($result);
         } catch (\Throwable) {
             return $this->json(['error' => 'Could not update reaction.'], 500);
@@ -432,6 +814,175 @@ class PostController extends Controller
         }
     }
 
+    // ── Media Resolvers ──────────────────────────────────────────────────────
+
+    private function resolveImageUpload(Request $request, int $userId): ?string
+    {
+        $mediaUrl = trim((string) ($request->post('media_url') ?? $request->json('media_url') ?? ''));
+        if ($mediaUrl !== '' && strlen($mediaUrl) <= 255 && (str_starts_with($mediaUrl, '/') || preg_match('#^https?://#i', $mediaUrl))) {
+            return $mediaUrl;
+        }
+
+        $uploadRoot = dirname(__DIR__, 2) . '/public/' . self::MEDIA_UPLOAD_DIR;
+        if (!is_dir($uploadRoot)) {
+            mkdir($uploadRoot, 0755, true);
+        }
+
+        $mediaData = trim((string) ($request->post('media_data') ?? $request->json('media_data') ?? ''));
+        if ($mediaData !== '' && preg_match('#^data:image/[a-zA-Z0-9.+-]+;base64,(.+)$#s', $mediaData, $m)) {
+            $binary = base64_decode($m[1], true);
+            if ($binary !== false && $binary !== '' && strlen($binary) <= self::MAX_IMAGE_SIZE) {
+                $finfo = finfo_open(FILEINFO_MIME_TYPE);
+                $mime  = $finfo ? finfo_buffer($finfo, $binary) : null;
+                if ($finfo) {
+                    finfo_close($finfo);
+                }
+                if ($mime && in_array($mime, self::ALLOWED_IMAGE_MIME, true)) {
+                    $filename = 'post_' . $userId . '_' . time() . '_' . bin2hex(random_bytes(4)) . '.' . $this->extensionForImageMime($mime);
+                    if (file_put_contents($uploadRoot . '/' . $filename, $binary) !== false) {
+                        return '/' . self::MEDIA_UPLOAD_DIR . '/' . $filename;
+                    }
+                }
+            }
+        }
+
+        if (!empty($_FILES['media'])) {
+            $file = $_FILES['media'];
+            $tmp  = is_array($file['tmp_name'] ?? null) ? ($file['tmp_name'][0] ?? null) : ($file['tmp_name'] ?? null);
+            $err  = is_array($file['error'] ?? null) ? (int) ($file['error'][0] ?? UPLOAD_ERR_NO_FILE) : (int) ($file['error'] ?? UPLOAD_ERR_NO_FILE);
+            $size = is_array($file['size'] ?? null) ? (int) ($file['size'][0] ?? 0) : (int) ($file['size'] ?? 0);
+            if ($err === UPLOAD_ERR_OK && $tmp && $size > 0 && $size <= self::MAX_IMAGE_SIZE) {
+                $finfo = finfo_open(FILEINFO_MIME_TYPE);
+                $mime  = $finfo ? finfo_file($finfo, $tmp) : null;
+                if ($finfo) {
+                    finfo_close($finfo);
+                }
+                if ($mime && in_array($mime, self::ALLOWED_IMAGE_MIME, true)) {
+                    $filename = 'post_' . $userId . '_' . time() . '_' . bin2hex(random_bytes(4)) . '.' . $this->extensionForImageMime($mime);
+                    if (move_uploaded_file($tmp, $uploadRoot . '/' . $filename)) {
+                        return '/' . self::MEDIA_UPLOAD_DIR . '/' . $filename;
+                    }
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private function resolveVideoUpload(Request $request, int $userId): ?string
+    {
+        $videoUrl = trim((string) ($request->post('video_url') ?? $request->json('video_url') ?? ''));
+        if ($videoUrl !== '' && strlen($videoUrl) <= 255 && (str_starts_with($videoUrl, '/') || preg_match('#^https?://#i', $videoUrl))) {
+            return $videoUrl;
+        }
+
+        $uploadRoot = dirname(__DIR__, 2) . '/public/' . self::MEDIA_UPLOAD_DIR;
+        if (!is_dir($uploadRoot)) {
+            mkdir($uploadRoot, 0755, true);
+        }
+
+        $videoData = trim((string) ($request->post('video_data') ?? $request->json('video_data') ?? ''));
+        if ($videoData !== '' && preg_match('#^data:video/[a-zA-Z0-9.+-]+;base64,(.+)$#s', $videoData, $m)) {
+            $binary = base64_decode($m[1], true);
+            if ($binary !== false && $binary !== '' && strlen($binary) <= self::MAX_VIDEO_SIZE) {
+                $finfo = finfo_open(FILEINFO_MIME_TYPE);
+                $mime  = $finfo ? (string) finfo_buffer($finfo, $binary) : '';
+                if ($finfo) {
+                    finfo_close($finfo);
+                }
+                if (in_array($mime, self::ALLOWED_VIDEO_MIME, true)) {
+                    $filename = 'video_' . $userId . '_' . time() . '_' . bin2hex(random_bytes(4)) . '.' . $this->extensionForVideoMime($mime, 'mp4');
+                    if (file_put_contents($uploadRoot . '/' . $filename, $binary) !== false) {
+                        return '/' . self::MEDIA_UPLOAD_DIR . '/' . $filename;
+                    }
+                }
+            }
+        }
+
+        if (!empty($_FILES['video']) && ($_FILES['video']['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_OK) {
+            $file = $_FILES['video'];
+            if (($file['size'] ?? 0) > 0 && $file['size'] <= self::MAX_VIDEO_SIZE) {
+                $finfo = finfo_open(FILEINFO_MIME_TYPE);
+                $mime  = $finfo ? (string) finfo_file($finfo, $file['tmp_name']) : '';
+                if ($finfo) {
+                    finfo_close($finfo);
+                }
+                if (in_array($mime, self::ALLOWED_VIDEO_MIME, true)) {
+                    $clientExt = strtolower(pathinfo((string) ($file['name'] ?? ''), PATHINFO_EXTENSION));
+                    $filename  = 'video_' . $userId . '_' . time() . '_' . bin2hex(random_bytes(4)) . '.' . $this->extensionForVideoMime($mime, $clientExt);
+                    if (move_uploaded_file($file['tmp_name'], $uploadRoot . '/' . $filename)) {
+                        return '/' . self::MEDIA_UPLOAD_DIR . '/' . $filename;
+                    }
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @return array{0: ?string, 1: ?string}
+     */
+    private function resolveDocumentUpload(Request $request, int $userId): array
+    {
+        $docUrl  = trim((string) ($request->post('document_url') ?? $request->json('document_url') ?? ''));
+        $docName = trim((string) ($request->post('document_name') ?? $request->json('document_name') ?? ''));
+        if ($docUrl !== '' && strlen($docUrl) <= 255 && (str_starts_with($docUrl, '/') || preg_match('#^https?://#i', $docUrl))) {
+            return [$docUrl, $docName !== '' ? mb_substr($docName, 0, 255) : basename($docUrl)];
+        }
+
+        $uploadRoot = dirname(__DIR__, 2) . '/public/' . self::MEDIA_UPLOAD_DIR;
+        if (!is_dir($uploadRoot)) {
+            mkdir($uploadRoot, 0755, true);
+        }
+
+        $docData = trim((string) ($request->post('document_data') ?? $request->json('document_data') ?? ''));
+        if ($docData !== '' && preg_match('#^data:([^;]+);base64,(.+)$#s', $docData, $m)) {
+            $binary = base64_decode($m[2], true);
+            if ($binary !== false && $binary !== '' && strlen($binary) <= self::MAX_DOC_SIZE) {
+                $finfo = finfo_open(FILEINFO_MIME_TYPE);
+                $mime  = $finfo ? (string) finfo_buffer($finfo, $binary) : '';
+                if ($finfo) {
+                    finfo_close($finfo);
+                }
+                $clientExt = strtolower(pathinfo($docName, PATHINFO_EXTENSION));
+                $ext = $mime === 'application/pdf' ? 'pdf' : (in_array($clientExt, ['pdf', 'doc', 'docx', 'txt'], true) ? $clientExt : null);
+                if ($ext !== null && ($mime === 'application/pdf' || in_array($mime, self::ALLOWED_DOC_MIME, true))) {
+                    $filename = 'doc_' . $userId . '_' . time() . '_' . bin2hex(random_bytes(4)) . '.' . $ext;
+                    if (file_put_contents($uploadRoot . '/' . $filename, $binary) !== false) {
+                        return ['/' . self::MEDIA_UPLOAD_DIR . '/' . $filename, $docName !== '' ? $docName : "Document.{$ext}"];
+                    }
+                }
+            }
+        }
+
+        return [null, null];
+    }
+
+    private function extensionForImageMime(string $mime): string
+    {
+        return match ($mime) {
+            'image/jpeg' => 'jpg',
+            'image/png'  => 'png',
+            'image/gif'  => 'gif',
+            'image/webp' => 'webp',
+            default      => 'jpg',
+        };
+    }
+
+    private function extensionForVideoMime(string $mime, string $clientExt = ''): string
+    {
+        return match ($mime) {
+            'video/webm'      => 'webm',
+            'video/ogg'       => 'ogv',
+            'video/quicktime' => 'mov',
+            'video/x-msvideo' => 'avi',
+            'video/x-matroska' => 'mkv',
+            'video/mp4'       => 'mp4',
+            default           => in_array($clientExt, ['mp4', 'webm', 'ogv', 'ogg', 'mov'], true) ? $clientExt : 'mp4',
+        };
+    }
+
     private function timeAgo(string $datetime): string
     {
         $diff = time() - strtotime($datetime);
@@ -440,6 +991,6 @@ class PostController extends Controller
         if ($diff < 3600)  return floor($diff / 60) . 'm ago';
         if ($diff < 86400) return floor($diff / 3600) . 'h ago';
 
-        return date('M j, Y', strtotime($datetime));
+        return date('M j', strtotime($datetime));
     }
 }

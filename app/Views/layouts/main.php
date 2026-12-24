@@ -1,9 +1,45 @@
+<?php
+  $currentUri       = request()->uri();
+  $currentUser      = user();
+  $unreadNotifCount = auth()->check()
+    ? \App\Services\NotificationService::unreadCountForUser((int) auth()->id())
+    : 0;
+  $pendingRequestsCount = auth()->check()
+    ? \App\Controllers\PeopleController::pendingRequestsCountForUser((int) auth()->id())
+    : 0;
+  $layoutSettings   = auth()->check()
+    ? \App\Services\UserSettingsService::getForUser((int) auth()->id())
+    : ['preferences' => \App\Services\UserSettingsService::defaults()];
+  $layoutPrefs      = $layoutSettings['preferences'] ?? \App\Services\UserSettingsService::defaults();
+  $layoutThemePref  = (string) ($layoutPrefs['theme'] ?? 'light');
+  $layoutDensity    = (string) ($layoutPrefs['density'] ?? 'comfortable');
+  $layoutLang       = (string) ($layoutPrefs['language'] ?? 'en');
+  $showDistancePref = !empty($layoutPrefs['pref_show_distance']) ? 'true' : 'false';
+?>
 <!doctype html>
-<html lang="en">
+<html lang="<?= e($layoutLang) ?>"
+      data-theme-pref="<?= e($layoutThemePref) ?>"
+      <?= $layoutThemePref === 'dark' ? 'data-theme="dark"' : ($layoutThemePref === 'light' ? 'data-theme="light"' : '') ?>
+      data-density="<?= e($layoutDensity) ?>"
+      data-show-distance="<?= $showDistancePref ?>">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title><?= e($title ?? 'Vicinity – Your Community Connected') ?></title>
+    <script>
+      (function () {
+        var root = document.documentElement;
+        var pref = root.getAttribute("data-theme-pref") || localStorage.getItem("vicinity_theme") || "light";
+        if (pref === "system") {
+          var isDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+          root.setAttribute("data-theme", isDark ? "dark" : "light");
+        } else {
+          root.setAttribute("data-theme", pref === "dark" ? "dark" : "light");
+        }
+        var dens = root.getAttribute("data-density") || localStorage.getItem("vicinity_density") || "comfortable";
+        root.setAttribute("data-density", dens === "compact" ? "compact" : "comfortable");
+      })();
+    </script>
     <link rel="stylesheet" href="<?= asset('modern.css') ?>" />
     <style>
       .header-bottom {
@@ -173,6 +209,243 @@
       .btn-bookmark-detail.is-saved {
         border-color: var(--accent);
       }
+
+      /* Real-Time Slide-In Notification Toast Cards (Bottom Right) */
+      #notifToastStack {
+        position: fixed;
+        bottom: 24px;
+        right: 24px;
+        z-index: 9500;
+        display: flex;
+        flex-direction: column-reverse;
+        gap: 10px;
+        max-width: 375px;
+        width: calc(100vw - 32px);
+        pointer-events: none;
+      }
+      @media (max-width: 768px) {
+        #notifToastStack {
+          bottom: 78px;
+          right: 12px;
+          left: 12px;
+          width: auto;
+          max-width: none;
+        }
+      }
+      .notif-slide-card {
+        pointer-events: auto;
+        position: relative;
+        overflow: hidden;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-left: 4px solid var(--accent);
+        border-radius: var(--r-xl, 14px);
+        box-shadow: 0 14px 36px rgba(0, 0, 0, 0.24);
+        display: flex;
+        align-items: flex-start;
+        gap: 12px;
+        padding: 13px 14px 15px;
+        transform: translateX(118%);
+        opacity: 0;
+        transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.26s ease;
+      }
+      .notif-slide-card.is-visible {
+        transform: translateX(0);
+        opacity: 1;
+      }
+      .notif-slide-card.is-leaving {
+        transform: translateX(118%);
+        opacity: 0;
+      }
+      .notif-slide-icon {
+        width: 38px;
+        height: 38px;
+        border-radius: 10px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 15px;
+        flex-shrink: 0;
+      }
+      .notif-slide-body {
+        flex: 1;
+        min-width: 0;
+        text-decoration: none;
+        color: inherit;
+        cursor: pointer;
+      }
+      .notif-slide-tag {
+        font-size: 10.5px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: var(--accent);
+        margin-bottom: 2px;
+      }
+      .notif-slide-title {
+        font-size: 13.5px;
+        font-weight: 700;
+        color: var(--text-1);
+        line-height: 1.3;
+        margin-bottom: 3px;
+      }
+      .notif-slide-msg {
+        font-size: 12.5px;
+        color: var(--text-2);
+        line-height: 1.4;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+      }
+      .notif-slide-close {
+        width: 26px;
+        height: 26px;
+        border-radius: 50%;
+        border: none;
+        background: transparent;
+        color: var(--text-3);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        flex-shrink: 0;
+        font-size: 13px;
+        transition: background 0.15s ease, color 0.15s ease;
+      }
+      .notif-slide-close:hover {
+        background: var(--surface-3, rgba(128,128,128,0.16));
+        color: var(--text-1);
+      }
+      .notif-slide-progress {
+        position: absolute;
+        left: 0;
+        bottom: 0;
+        height: 3px;
+        width: 100%;
+        background: var(--accent);
+        transform-origin: left center;
+        animation: notifToastTimer 9s linear forwards;
+      }
+      @keyframes notifToastTimer {
+        from { transform: scaleX(1); }
+        to   { transform: scaleX(0); }
+      }
+
+      /* Global Display Density (Comfortable vs Compact) */
+      html[data-density="compact"] .main-container,
+      html[data-density="compact"] .settings-content,
+      html[data-density="compact"] .notifications-content {
+        padding-top: 12px;
+        padding-bottom: 14px;
+      }
+      html[data-density="compact"] .post-card,
+      html[data-density="compact"] .settings-card,
+      html[data-density="compact"] .notification-item,
+      html[data-density="compact"] .event-list-item {
+        padding: 11px 14px !important;
+        margin-bottom: 10px !important;
+      }
+      html[data-density="compact"] aside > a {
+        padding-top: 8px;
+        padding-bottom: 8px;
+      }
+      html[data-density="compact"] .LGA {
+        padding: 10px 12px;
+        margin-bottom: 8px;
+      }
+      html[data-show-distance="false"] .js-distance-badge {
+        display: none !important;
+      }
+      .profile-initial img,
+      .acc-avatar img,
+      .contact-avatar img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        border-radius: 50%;
+        display: block;
+      }
+
+      /* Real-Time Messenger Contacts & Online Status */
+      .msg-header-status {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 11px;
+        font-weight: 500;
+        opacity: 0.92;
+      }
+      .msg-status-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: rgba(255, 255, 255, 0.48);
+        display: inline-block;
+        flex-shrink: 0;
+      }
+      .msg-status-dot.online {
+        background: #4ade80;
+        box-shadow: 0 0 0 2px rgba(74, 222, 128, 0.3);
+      }
+      .contact-avatar-wrap {
+        position: relative;
+        width: 36px;
+        height: 36px;
+      }
+      .contact-online-dot {
+        position: absolute;
+        bottom: 0;
+        right: 0;
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        border: 2px solid var(--surface);
+        background: #9ca3af;
+      }
+      .contact-online-dot.online {
+        background: #22c55e;
+      }
+      .contact-unread-pill {
+        margin-top: 2px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 16px;
+        height: 16px;
+        padding: 0 4px;
+        border-radius: 999px;
+        background: var(--accent);
+        color: #fff;
+        font-size: 10px;
+        font-weight: 700;
+      }
+      .msg-empty-state {
+        margin: auto;
+        text-align: center;
+        padding: 18px 14px;
+        color: var(--text-3);
+        font-size: 12.5px;
+        line-height: 1.45;
+      }
+      .msg-empty-state a {
+        color: var(--accent);
+        font-weight: 600;
+        text-decoration: none;
+      }
+      .msg-badge.has-unread {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 16px;
+        height: 16px;
+        padding: 0 4px;
+        border-radius: 999px;
+        background: #ef4444;
+        color: #fff;
+        font-size: 10px;
+        font-weight: 700;
+      }
     </style>
     <link
       rel="stylesheet"
@@ -186,7 +459,6 @@
     <?= $this->yield('styles') ?>
   </head>
   <body>
-    <?php $currentUri = request()->uri(); ?>
     <!-- Flash Messages -->
     <?php if ($success = session()->getFlash('success')): ?>
       <div style="position:fixed;top:1rem;right:1rem;z-index:9999;background:hsl(140,62%,35%);color:#fff;padding:.85rem 1.4rem;border-radius:10px;font-weight:600;box-shadow:0 8px 24px rgba(0,0,0,0.2);display:flex;align-items:center;gap:.75rem;animation:fadeIn 0.3s ease;">
@@ -259,7 +531,7 @@
             <span class="msg-badge"></span>
           </button>
           <a href="/notifications" class="notification-btn" aria-label="Notifications" style="text-decoration:none;">
-            <i class="fa-regular fa-bell"><span class="notification-dot"></span></i>
+            <i class="fa-regular fa-bell"><span class="notification-dot" style="<?= $unreadNotifCount > 0 ? '' : 'display:none;' ?>"></span></i>
           </a>
           <div class="account-wrapper">
             <button
@@ -269,17 +541,28 @@
               aria-haspopup="true"
               aria-expanded="false"
             >
-              <?php $currentUser = user(); ?>
-              <p class="profile-initial"><?= strtoupper(substr($currentUser->name ?? 'John Doe', 0, 2)) ?></p>
-              <p class="profile-name"><?= e($currentUser->name ?? 'John Doe') ?></p>
+              <p class="profile-initial" id="headerProfileAvatar">
+                <?php if (!empty($currentUser->avatar)): ?>
+                  <img src="<?= e($currentUser->avatar) ?>" alt="<?= e($currentUser->name ?? 'Profile') ?>" />
+                <?php else: ?>
+                  <?= strtoupper(substr($currentUser->name ?? 'John Doe', 0, 2)) ?>
+                <?php endif; ?>
+              </p>
+              <p class="profile-name" id="headerProfileName"><?= e($currentUser->name ?? 'John Doe') ?></p>
               <i class="fa-solid fa-chevron-down acc-chevron"></i>
             </button>
             <div class="account-dropdown" id="accountDropdown" role="menu">
               <div class="acc-user">
-                <div class="acc-avatar"><?= strtoupper(substr($currentUser->name ?? 'John Doe', 0, 2)) ?></div>
+                <div class="acc-avatar" id="dropdownUserAvatar">
+                  <?php if (!empty($currentUser->avatar)): ?>
+                    <img src="<?= e($currentUser->avatar) ?>" alt="<?= e($currentUser->name ?? 'Profile') ?>" />
+                  <?php else: ?>
+                    <?= strtoupper(substr($currentUser->name ?? 'John Doe', 0, 2)) ?>
+                  <?php endif; ?>
+                </div>
                 <div>
-                  <div class="acc-name"><?= e($currentUser->name ?? 'John Doe') ?></div>
-                  <div class="acc-email"><?= e($currentUser->email ?? 'john.doe@example.com') ?></div>
+                  <div class="acc-name" id="dropdownUserName"><?= e($currentUser->name ?? 'John Doe') ?></div>
+                  <div class="acc-email" id="dropdownUserEmail"><?= e($currentUser->email ?? 'john.doe@example.com') ?></div>
                 </div>
               </div>
               <a
@@ -289,7 +572,7 @@
               >
                 <i class="fa-solid fa-bell"></i>
                 <span>Notifications</span>
-                <span class="notif-count">2</span>
+                <span class="notif-count" style="<?= $unreadNotifCount > 0 ? '' : 'display:none;' ?>"><?= $unreadNotifCount ?></span>
               </a>
               <a href="/settings" class="acc-item" role="menuitem">
                 <i class="fa-solid fa-gear"></i>
@@ -345,10 +628,9 @@
           </div>
           <div class="LGA-info">
             <p class="LGA-title">My Community</p>
-            <p class="LGA-name"><?= e($currentUser ? $currentUser->communityLabel() : 'No community set') ?></p>
+            <p class="LGA-name js-sidebar-community-label"><?= e($currentUser ? $currentUser->communityLabel() : 'No community set') ?></p>
           </div>
         </div>
-        <?php $currentUri = request()->uri(); ?>
         <a href="/home" class="<?= $currentUri === '/home' ? 'current' : '' ?>">
           <i class="fa-solid fa-home"></i>Home
         </a>
@@ -357,6 +639,10 @@
         </a>
         <a href="/community" class="<?= str_starts_with($currentUri, '/community') ? 'current' : '' ?>">
           <i class="fa-solid fa-people-roof"></i>Communities
+        </a>
+        <a href="/people" class="<?= str_starts_with($currentUri, '/people') ? 'current' : '' ?>">
+          <i class="fa-solid fa-user-group"></i>People
+          <span class="notif-count js-people-req-badge" style="<?= $pendingRequestsCount > 0 ? '' : 'display:none;' ?>"><?= $pendingRequestsCount ?></span>
         </a>
         <a href="/events" class="<?= str_starts_with($currentUri, '/events') ? 'current' : '' ?>">
           <i class="fa-solid fa-calendar-days"></i>Events
@@ -369,7 +655,7 @@
         </a>
         <a href="/notifications" class="<?= $currentUri === '/notifications' ? 'current' : '' ?>">
           <i class="fa-solid fa-bell"></i>Notifications
-          <span class="notif-count">2</span>
+          <span class="notif-count" style="<?= $unreadNotifCount > 0 ? '' : 'display:none;' ?>"><?= $unreadNotifCount ?></span>
         </a>
         <a href="/about" class="<?= $currentUri === '/about' ? 'current' : '' ?>">
           <i class="fa-solid fa-info-circle"></i>About Vicinity
@@ -434,7 +720,7 @@
           </div>
           <div class="LGA-info">
             <p class="LGA-title">My Community</p>
-            <p class="LGA-name"><?= e($currentUser ? $currentUser->communityLabel() : 'No community set') ?></p>
+            <p class="LGA-name js-sidebar-community-label"><?= e($currentUser ? $currentUser->communityLabel() : 'No community set') ?></p>
           </div>
         </div>
 
@@ -448,6 +734,10 @@
           <a href="/community" class="<?= str_starts_with($currentUri, '/community') ? 'current' : '' ?>">
             <i class="fa-solid fa-people-roof"></i>Communities
           </a>
+          <a href="/people" class="<?= str_starts_with($currentUri, '/people') ? 'current' : '' ?>">
+            <i class="fa-solid fa-user-group"></i>People
+            <span class="notif-count js-people-req-badge" style="<?= $pendingRequestsCount > 0 ? '' : 'display:none;' ?>"><?= $pendingRequestsCount ?></span>
+          </a>
           <a href="/events" class="<?= str_starts_with($currentUri, '/events') ? 'current' : '' ?>">
             <i class="fa-solid fa-calendar-days"></i>Events
           </a>
@@ -459,7 +749,7 @@
           </a>
           <a href="/notifications" class="<?= $currentUri === '/notifications' ? 'current' : '' ?>">
             <i class="fa-solid fa-bell"></i>Notifications
-            <span class="notif-count">2</span>
+            <span class="notif-count" style="<?= $unreadNotifCount > 0 ? '' : 'display:none;' ?>"><?= $unreadNotifCount ?></span>
           </a>
           <a href="/about" class="<?= $currentUri === '/about' ? 'current' : '' ?>">
             <i class="fa-solid fa-info-circle"></i>About Vicinity
@@ -487,18 +777,21 @@
       <div class="msg-header">
         <div class="msg-title">
           <i class="fa-solid fa-comments"></i>
-          <span>Messenger</span>
+          <div>
+            <div id="msgHeaderName">Messenger</div>
+            <div class="msg-header-status" id="msgHeaderStatus" style="display:none;">
+              <span class="msg-status-dot" id="msgHeaderStatusDot"></span>
+              <span id="msgHeaderStatusText">Offline</span>
+            </div>
+          </div>
         </div>
-        <button class="msg-close" id="msgClose">&times;</button>
+        <button class="msg-close" id="msgClose" aria-label="Close messenger">&times;</button>
       </div>
       <div class="msg-content">
         <div class="msg-contacts" id="msgContacts"></div>
         <div class="msg-chat">
           <div class="msg-messages" id="msgMessages">
-            <div class="message received">
-              <div class="msg-bubble">Hey! How's your community project going?</div>
-              <span class="msg-time">10:24 AM</span>
-            </div>
+            <div class="msg-empty-state">Select a friend to start chatting in real time.</div>
           </div>
           <div class="msg-input-area">
             <input type="text" id="msgInput" placeholder="Type a message..." />
@@ -509,6 +802,9 @@
         </div>
       </div>
     </div>
+
+    <!-- Global Real-Time Slide-In Notification Container -->
+    <div id="notifToastStack" aria-live="polite" aria-label="Live notifications"></div>
 
     <!-- UI Scripts -->
     <script>
@@ -534,70 +830,320 @@
         document.addEventListener("keydown", function (e) { if (e.key === "Escape") wrapper.classList.remove("open"); });
       })();
 
-      // Messenger popup logic
+      // Real-Time Friend Messenger & Online Presence
       (function () {
-        var toggleBtn = document.getElementById("messengerToggle");
-        var msgWindow = document.getElementById("msgWindow");
-        var closeBtn = document.getElementById("msgClose");
-        var contactsEl = document.getElementById("msgContacts");
-        var messagesEl = document.getElementById("msgMessages");
-        var inputEl = document.getElementById("msgInput");
-        var sendBtn = document.getElementById("msgSend");
+        var authUserId  = <?= auth()->check() ? (int) auth()->id() : 0 ?>;
+        var csrfToken   = "<?= csrf_token() ?>";
+        var toggleBtn   = document.getElementById("messengerToggle");
+        var msgBadge    = toggleBtn ? toggleBtn.querySelector(".msg-badge") : null;
+        var msgWindow   = document.getElementById("msgWindow");
+        var closeBtn    = document.getElementById("msgClose");
+        var contactsEl  = document.getElementById("msgContacts");
+        var messagesEl  = document.getElementById("msgMessages");
+        var inputEl     = document.getElementById("msgInput");
+        var sendBtn     = document.getElementById("msgSend");
+        var hdrName     = document.getElementById("msgHeaderName");
+        var hdrStatus   = document.getElementById("msgHeaderStatus");
+        var hdrDot      = document.getElementById("msgHeaderStatusDot");
+        var hdrText     = document.getElementById("msgHeaderStatusText");
 
-        if (!toggleBtn || !msgWindow) return;
+        if (!authUserId || !toggleBtn || !msgWindow) return;
 
-        var contacts = [
-          { id: "sarah", name: "Sarah M.", initial: "S", lastMsg: "See you at the event tomorrow!", messages: [{ text: "Hey! How's your community project going?", time: "10:24 AM", sent: false }, { text: "Going well, thanks! Just finished the new group.", time: "10:25 AM", sent: true }] },
-          { id: "michael", name: "Michael R.", initial: "M", lastMsg: "The event is confirmed for Saturday.", messages: [{ text: "Did you finalize the event details?", time: "9:10 AM", sent: false }, { text: "Yes, it's confirmed for Saturday at 2pm.", time: "9:12 AM", sent: true }] },
-          { id: "aisha", name: "Aisha K.", initial: "A", lastMsg: "The market is open every Thursday now.", messages: [{ text: "Have you seen the new market schedule?", time: "8:30 AM", sent: false }, { text: "Yes, it's every Thursday starting next week.", time: "8:35 AM", sent: true }] }
-        ];
+        var contacts        = [];
+        var currentFriendId = null;
+        var lastMessageId   = 0;
+        var activeMsgs      = [];
+        var msgPollTimer    = null;
+        var sending         = false;
 
-        var currentContact = "sarah";
-
-        function renderContacts() {
-          if (!contactsEl) return;
-          contactsEl.innerHTML = contacts.map(function (c) {
-            return '<div class="contact-item' + (c.id === currentContact ? ' active' : '') + '" data-id="' + c.id + '">' +
-                   '<div class="contact-avatar">' + c.initial + '</div>' +
-                   '<div class="contact-info"><div class="contact-name">' + c.name + '</div><div class="contact-last-msg">' + c.lastMsg + '</div></div>' +
-                   '</div>';
-          }).join('');
-          contactsEl.querySelectorAll('.contact-item').forEach(function (el) {
-            el.addEventListener('click', function () { selectContact(this.getAttribute('data-id')); });
+        function escHtml(str) {
+          return String(str == null ? "" : str).replace(/[&<>"']/g, function (c) {
+            return ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" })[c];
           });
         }
 
-        function selectContact(id) {
-          currentContact = id;
-          renderContacts();
-          var contact = contacts.find(function (c) { return c.id === id; });
-          if (!contact || !messagesEl) return;
-          messagesEl.innerHTML = contact.messages.map(function (m) {
-            return '<div class="message ' + (m.sent ? 'sent' : 'received') + '"><div class="msg-bubble">' + m.text + '</div><span class="msg-time">' + m.time + '</span></div>';
-          }).join('');
-          messagesEl.scrollTop = messagesEl.scrollHeight;
+        function setHeaderFriend(friend) {
+          if (!friend) {
+            if (hdrName) hdrName.textContent = "Messenger";
+            if (hdrStatus) hdrStatus.style.display = "none";
+            return;
+          }
+          if (hdrName) hdrName.textContent = friend.name || "Messenger";
+          if (hdrStatus) hdrStatus.style.display = "flex";
+          if (hdrDot) hdrDot.classList.toggle("online", !!friend.is_online);
+          if (hdrText) hdrText.textContent = friend.is_online ? "Online" : (friend.status_label || "Offline");
         }
 
-        function sendMessage() {
+        function setComposerEnabled(enabled, placeholderText) {
+          if (inputEl) {
+            inputEl.disabled = !enabled;
+            inputEl.placeholder = placeholderText || (enabled ? "Type a message..." : "Select a friend to chat");
+          }
+          if (sendBtn) sendBtn.disabled = !enabled;
+        }
+
+        function syncMsgBadge(totalUnread) {
+          if (!msgBadge) return;
+          var count = Math.max(0, parseInt(totalUnread, 10) || 0);
+          if (count > 0) {
+            msgBadge.textContent = count > 99 ? "99+" : String(count);
+            msgBadge.classList.add("has-unread");
+            msgBadge.style.display = "";
+          } else {
+            msgBadge.textContent = "";
+            msgBadge.classList.remove("has-unread");
+            msgBadge.style.display = "none";
+          }
+        }
+
+        function renderContacts() {
+          if (!contactsEl) return;
+          if (contacts.length === 0) {
+            contactsEl.innerHTML = '<div style="padding:12px 6px;text-align:center;font-size:11px;color:var(--text-3);">No friends</div>';
+            return;
+          }
+          contactsEl.innerHTML = contacts.map(function (c) {
+            var avatarHtml = c.avatar
+              ? '<img src="' + escHtml(c.avatar) + '" alt="' + escHtml(c.name) + '" />'
+              : escHtml(c.initials || "?");
+            var badgeHtml = c.unread_count > 0
+              ? '<span class="contact-unread-pill">' + Number(c.unread_count) + '</span>'
+              : '';
+            return '<div class="contact-item' + (Number(c.id) === Number(currentFriendId) ? ' active' : '') + '" data-id="' + Number(c.id) + '">' +
+              '<div class="contact-avatar-wrap">' +
+                '<div class="contact-avatar">' + avatarHtml + '</div>' +
+                '<span class="contact-online-dot' + (c.is_online ? ' online' : '') + '" title="' + escHtml(c.status_label || '') + '"></span>' +
+              '</div>' +
+              '<div class="contact-info">' +
+                '<div class="contact-name">' + escHtml(c.name) + '</div>' +
+                badgeHtml +
+              '</div>' +
+            '</div>';
+          }).join("");
+
+          contactsEl.querySelectorAll(".contact-item").forEach(function (el) {
+            el.addEventListener("click", function () {
+              selectContact(Number(el.getAttribute("data-id")));
+            });
+          });
+        }
+
+        function renderMessages(scrollToBottom) {
+          if (!messagesEl) return;
+          if (!currentFriendId) {
+            messagesEl.innerHTML = contacts.length === 0
+              ? '<div class="msg-empty-state">You have no friends added yet.<br><a href="/people">Find neighbors on People</a> to start chatting!</div>'
+              : '<div class="msg-empty-state">Choose a friend on the left to start chatting in real time.</div>';
+            return;
+          }
+          if (activeMsgs.length === 0) {
+            var activeFriend = contacts.find(function (c) { return Number(c.id) === Number(currentFriendId); });
+            messagesEl.innerHTML = '<div class="msg-empty-state">Say hello to <strong>' + escHtml(activeFriend ? activeFriend.name : "your friend") + '</strong>!</div>';
+            return;
+          }
+          messagesEl.innerHTML = activeMsgs.map(function (m) {
+            return '<div class="message ' + (m.sent ? 'sent' : 'received') + '">' +
+              '<div class="msg-bubble">' + escHtml(m.message) + '</div>' +
+              '<span class="msg-time">' + escHtml(m.time || "") + '</span>' +
+            '</div>';
+          }).join("");
+
+          if (scrollToBottom) {
+            messagesEl.scrollTop = messagesEl.scrollHeight;
+          }
+        }
+
+        async function refreshContacts() {
+          try {
+            var res = await fetch("/api/messages/contacts", {
+              credentials: "same-origin",
+              headers: { "Accept": "application/json" }
+            });
+            if (!res.ok) return;
+            var data = await res.json();
+            if (!data || !data.ok) return;
+
+            contacts = Array.isArray(data.contacts) ? data.contacts : [];
+            syncMsgBadge(data.total_unread || 0);
+
+            if (currentFriendId && !contacts.some(function (c) { return Number(c.id) === Number(currentFriendId); })) {
+              currentFriendId = null;
+              lastMessageId = 0;
+              activeMsgs = [];
+              setHeaderFriend(null);
+            }
+            if (!currentFriendId && contacts.length > 0 && msgWindow.classList.contains("open")) {
+              await selectContact(Number(contacts[0].id));
+              return;
+            }
+            if (currentFriendId) {
+              var active = contacts.find(function (c) { return Number(c.id) === Number(currentFriendId); });
+              if (active) setHeaderFriend(active);
+              setComposerEnabled(true);
+            } else {
+              setComposerEnabled(false, contacts.length === 0 ? "Add a friend on People to chat" : "Select a friend...");
+            }
+            renderContacts();
+            if (!currentFriendId) renderMessages(false);
+          } catch (e) {}
+        }
+
+        async function fetchMessages(incremental) {
+          if (!currentFriendId) return;
+          try {
+            var url = "/api/messages/" + encodeURIComponent(currentFriendId) + (incremental && lastMessageId > 0 ? "?since=" + lastMessageId : "");
+            var res = await fetch(url, {
+              credentials: "same-origin",
+              headers: { "Accept": "application/json" }
+            });
+            if (!res.ok) return;
+            var data = await res.json();
+            if (!data || !data.ok) return;
+
+            if (data.friend) {
+              setHeaderFriend(data.friend);
+              var idx = contacts.findIndex(function (c) { return Number(c.id) === Number(currentFriendId); });
+              if (idx >= 0) {
+                contacts[idx].is_online = data.friend.is_online;
+                contacts[idx].status_label = data.friend.status_label;
+                contacts[idx].unread_count = 0;
+                renderContacts();
+              }
+            }
+
+            var incoming = Array.isArray(data.messages) ? data.messages : [];
+            if (!incremental) {
+              activeMsgs = incoming;
+              lastMessageId = activeMsgs.length > 0 ? Number(activeMsgs[activeMsgs.length - 1].id) : 0;
+              renderMessages(true);
+            } else if (incoming.length > 0) {
+              var existingIds = new Set(activeMsgs.map(function (m) { return Number(m.id); }));
+              var added = false;
+              incoming.forEach(function (m) {
+                if (!existingIds.has(Number(m.id))) {
+                  activeMsgs.push(m);
+                  existingIds.add(Number(m.id));
+                  added = true;
+                }
+                if (Number(m.id) > lastMessageId) lastMessageId = Number(m.id);
+              });
+              if (added) renderMessages(true);
+            }
+          } catch (e) {}
+        }
+
+        async function selectContact(id) {
+          currentFriendId = Number(id);
+          lastMessageId = 0;
+          activeMsgs = [];
+          var found = contacts.find(function (c) { return Number(c.id) === currentFriendId; });
+          setHeaderFriend(found || null);
+          setComposerEnabled(true);
+          renderContacts();
+          if (messagesEl) {
+            messagesEl.innerHTML = '<div class="msg-empty-state"><i class="fa-solid fa-spinner fa-spin"></i> Loading conversation...</div>';
+          }
+          await fetchMessages(false);
+        }
+
+        async function sendMessage() {
+          if (sending || !currentFriendId || !inputEl) return;
           var text = inputEl.value.trim();
-          if (!text || !currentContact) return;
-          var contact = contacts.find(function (c) { return c.id === currentContact; });
-          if (!contact) return;
-          var now = new Date();
-          var time = now.getHours() + ':' + (now.getMinutes() < 10 ? '0' : '') + now.getMinutes();
-          contact.messages.push({ text: text, time: time, sent: true });
-          contact.lastMsg = text;
-          inputEl.value = '';
-          selectContact(currentContact);
-          renderContacts();
+          if (!text) return;
+
+          sending = true;
+          inputEl.value = "";
+          try {
+            var res = await fetch("/api/messages/" + encodeURIComponent(currentFriendId), {
+              method: "POST",
+              credentials: "same-origin",
+              headers: {
+                "Content-Type": "application/json",
+                "X-CSRF-TOKEN": csrfToken,
+                "Accept": "application/json"
+              },
+              body: JSON.stringify({ _csrf_token: csrfToken, message: text })
+            });
+            var data = await res.json().catch(function () { return {}; });
+            if (res.ok && data.ok && data.message) {
+              activeMsgs.push(data.message);
+              if (Number(data.message.id) > lastMessageId) lastMessageId = Number(data.message.id);
+              renderMessages(true);
+            } else {
+              inputEl.value = text;
+            }
+          } finally {
+            sending = false;
+            inputEl.focus();
+          }
         }
 
-        toggleBtn.addEventListener('click', function () { msgWindow.classList.add('open'); toggleBtn.style.display = 'none'; });
-        closeBtn.addEventListener('click', function () { msgWindow.classList.remove('open'); toggleBtn.style.display = ''; });
-        if (sendBtn) sendBtn.addEventListener('click', sendMessage);
-        if (inputEl) inputEl.addEventListener('keydown', function (e) { if (e.key === 'Enter') sendMessage(); });
+        function startActivePolling() {
+          stopActivePolling();
+          msgPollTimer = setInterval(function () {
+            if (!msgWindow.classList.contains("open")) return;
+            if (currentFriendId) fetchMessages(true);
+            refreshContacts();
+          }, 2500);
+        }
 
-        renderContacts();
+        function stopActivePolling() {
+          if (msgPollTimer) {
+            clearInterval(msgPollTimer);
+            msgPollTimer = null;
+          }
+        }
+
+        async function openMessengerWindow(friendId) {
+          msgWindow.classList.add("open");
+          toggleBtn.style.display = "none";
+          await refreshContacts();
+          if (friendId) {
+            await selectContact(Number(friendId));
+          } else if (!currentFriendId && contacts.length > 0) {
+            await selectContact(Number(contacts[0].id));
+          }
+          startActivePolling();
+          if (inputEl && !inputEl.disabled) {
+            setTimeout(function () { inputEl.focus(); }, 120);
+          }
+        }
+
+        function closeMessengerWindow() {
+          msgWindow.classList.remove("open");
+          toggleBtn.style.display = "";
+          stopActivePolling();
+        }
+
+        toggleBtn.addEventListener("click", function () { openMessengerWindow(currentFriendId); });
+        if (closeBtn) closeBtn.addEventListener("click", closeMessengerWindow);
+        if (sendBtn) sendBtn.addEventListener("click", sendMessage);
+        if (inputEl) inputEl.addEventListener("keydown", function (e) { if (e.key === "Enter") sendMessage(); });
+
+        window.VicinityMessenger = {
+          openChat: openMessengerWindow,
+          refreshContacts: refreshContacts
+        };
+
+        // Presence heartbeat & contact/unread sync across pages
+        function sendHeartbeat() {
+          fetch("/api/groups/heartbeat", {
+            method: "POST",
+            credentials: "same-origin",
+            headers: { "X-CSRF-TOKEN": csrfToken }
+          }).catch(function () {});
+        }
+
+        refreshContacts();
+        sendHeartbeat();
+        setInterval(refreshContacts, 5000);
+        setInterval(sendHeartbeat, 45000);
+        document.addEventListener("visibilitychange", function () {
+          if (document.visibilityState === "visible") {
+            sendHeartbeat();
+            refreshContacts();
+          }
+        });
       })();
 
       // Header global live search suggestions
@@ -914,6 +1460,206 @@
         if (sidebarClose) sidebarClose.addEventListener("click", closeSidebar);
         if (sidebarOverlay) sidebarOverlay.addEventListener("click", closeSidebar);
         document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeSidebar(); });
+      })();
+
+      // Global Real-Time Notifications Poller & Bottom-Right Slide-In Card
+      (function () {
+        var authUserId = <?= auth()->check() ? (int) auth()->id() : 0 ?>;
+        var csrfToken  = "<?= csrf_token() ?>";
+        var stackEl    = document.getElementById("notifToastStack");
+
+        if (!authUserId || !stackEl) return;
+
+        var SEEN_STORAGE_KEY = "vicinity_notif_toasted_v1_" + authUserId;
+        var lastLatestId     = 0;
+        var firstPollDone    = false;
+        var pollTimer        = null;
+        var isFetching       = false;
+
+        var categoryLabels = {
+          posts: "Posts",
+          events: "Events",
+          groups: "Groups",
+          businesses: "Businesses",
+          security: "Security",
+          system: "Vicinity"
+        };
+
+        function escHtml(str) {
+          return String(str == null ? "" : str).replace(/[&<>"']/g, function (c) {
+            return ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" })[c];
+          });
+        }
+
+        function getSeenIds() {
+          try {
+            var raw = localStorage.getItem(SEEN_STORAGE_KEY);
+            var parsed = raw ? JSON.parse(raw) : [];
+            return Array.isArray(parsed) ? parsed.map(Number) : [];
+          } catch (e) {
+            return [];
+          }
+        }
+
+        function saveSeenIds(ids) {
+          try {
+            var trimmed = ids.slice(-200);
+            localStorage.setItem(SEEN_STORAGE_KEY, JSON.stringify(trimmed));
+          } catch (e) {}
+        }
+
+        function syncBadges(unreadCount) {
+          var count = Math.max(0, parseInt(unreadCount, 10) || 0);
+          document.querySelectorAll(".notif-count").forEach(function (el) {
+            el.textContent = count;
+            el.style.display = count > 0 ? "" : "none";
+          });
+          var dot = document.querySelector(".notification-dot");
+          if (dot) {
+            dot.style.display = count > 0 ? "" : "none";
+          }
+          var unreadPill = document.getElementById("unreadCount");
+          if (unreadPill) {
+            unreadPill.textContent = count;
+          }
+        }
+
+        function showSlideToast(n) {
+          var card = document.createElement("div");
+          card.className = "notif-slide-card";
+          card.setAttribute("role", "status");
+          var accent = n.iconColor || "#36a036";
+          card.style.borderLeftColor = accent;
+          var catLabel = categoryLabels[n.category] || "Notification";
+          var href = n.link || "/notifications";
+
+          card.innerHTML =
+            '<div class="notif-slide-icon" style="background:' + escHtml(accent) + '1f;color:' + escHtml(accent) + ';">' +
+              '<i class="' + escHtml(n.icon || "fa-solid fa-bell") + '"></i>' +
+            '</div>' +
+            '<a class="notif-slide-body" href="' + escHtml(href) + '">' +
+              '<div class="notif-slide-tag">' + escHtml(catLabel) + '</div>' +
+              '<div class="notif-slide-title">' + escHtml(n.title) + '</div>' +
+              '<div class="notif-slide-msg">' + escHtml(n.message) + '</div>' +
+            '</a>' +
+            '<button type="button" class="notif-slide-close" aria-label="Dismiss notification" title="Close">' +
+              '<i class="fa-solid fa-xmark"></i>' +
+            '</button>' +
+            '<div class="notif-slide-progress" style="background:' + escHtml(accent) + ';"></div>';
+
+          var removed = false;
+          var hideTimer = null;
+
+          function dismiss() {
+            if (removed) return;
+            removed = true;
+            if (hideTimer) clearTimeout(hideTimer);
+            card.classList.remove("is-visible");
+            card.classList.add("is-leaving");
+            setTimeout(function () {
+              if (card.parentNode) card.parentNode.removeChild(card);
+            }, 340);
+          }
+
+          card.querySelector(".notif-slide-close").addEventListener("click", function (e) {
+            e.preventDefault();
+            e.stopPropagation();
+            dismiss();
+          });
+
+          card.querySelector(".notif-slide-body").addEventListener("click", function () {
+            try {
+              fetch("/api/notifications/" + encodeURIComponent(n.id) + "/read", {
+                method: "POST",
+                keepalive: true,
+                credentials: "same-origin",
+                headers: {
+                  "Content-Type": "application/json",
+                  "X-CSRF-TOKEN": csrfToken
+                },
+                body: JSON.stringify({ _csrf_token: csrfToken })
+              });
+            } catch (err) {}
+          });
+
+          stackEl.appendChild(card);
+          requestAnimationFrame(function () {
+            requestAnimationFrame(function () {
+              card.classList.add("is-visible");
+            });
+          });
+
+          // Stay visible for 9 seconds (8-10s window), then slide out and remove
+          hideTimer = setTimeout(dismiss, 9000);
+        }
+
+        async function pollNotifications() {
+          if (isFetching) return;
+          isFetching = true;
+          try {
+            var url = "/api/notifications/feed?limit=80" + (lastLatestId > 0 ? "&since_id=" + encodeURIComponent(lastLatestId) : "");
+            var res = await fetch(url, {
+              credentials: "same-origin",
+              headers: { "Accept": "application/json" }
+            });
+            if (!res.ok) return;
+            var data = await res.json();
+            if (!data || !data.ok) return;
+
+            syncBadges(data.unread_count);
+
+            var incoming = Array.isArray(data.new_notifications) ? data.new_notifications : [];
+            var seenList = getSeenIds();
+            var seenSet  = new Set(seenList);
+
+            var toToast = incoming.filter(function (item) {
+              return item && !item.read && !seenSet.has(Number(item.id));
+            });
+
+            if (!firstPollDone && toToast.length > 3) {
+              // On initial session burst, record older unread items so we only slide in the newest 3
+              toToast.forEach(function (item) { seenSet.add(Number(item.id)); });
+              toToast = toToast.slice(-3);
+            } else {
+              toToast.forEach(function (item) { seenSet.add(Number(item.id)); });
+            }
+
+            if (toToast.length > 0) {
+              saveSeenIds(Array.from(seenSet));
+              toToast.forEach(function (item, idx) {
+                setTimeout(function () {
+                  showSlideToast(item);
+                }, idx * 240);
+              });
+            }
+
+            if (data.latest_id && Number(data.latest_id) > lastLatestId) {
+              lastLatestId = Number(data.latest_id);
+            }
+
+            if (firstPollDone && incoming.length > 0) {
+              document.dispatchEvent(new CustomEvent("vicinity:notifications-updated", { detail: data }));
+            }
+
+            firstPollDone = true;
+          } catch (e) {
+            // fail silently
+          } finally {
+            isFetching = false;
+          }
+        }
+
+        window.VicinityNotifications = {
+          syncBadges: syncBadges,
+          refresh: pollNotifications
+        };
+
+        pollNotifications();
+        pollTimer = setInterval(pollNotifications, 4000);
+        document.addEventListener("visibilitychange", function () {
+          if (document.visibilityState === "visible") pollNotifications();
+        });
+        window.addEventListener("focus", pollNotifications);
       })();
     </script>
     <?= $this->yield('scripts') ?>

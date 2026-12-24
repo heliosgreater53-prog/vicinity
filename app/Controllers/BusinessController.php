@@ -8,7 +8,9 @@ use App\Models\Business;
 use App\Models\BusinessProduct;
 use App\Models\BusinessService;
 use App\Models\SavedItem;
+use App\Services\NotificationService;
 use Core\Controller;
+use Core\Database;
 use Core\Request;
 use Core\Response;
 
@@ -80,14 +82,36 @@ class BusinessController extends Controller
             return $this->redirect('/businesses');
         }
 
-        $savedBusinessIds = SavedItem::savedIdsForUser((int) (auth()->id() ?? 0), 'business');
+        $userId           = (int) (auth()->id() ?? 0);
+        $savedBusinessIds = SavedItem::savedIdsForUser($userId, 'business');
+        $isFollowing      = false;
+        $followersCount   = 0;
+
+        try {
+            $pdo = Database::getInstance()->getPdo();
+            $cntStmt = $pdo->prepare("SELECT COUNT(*) FROM business_followers WHERE business_id = :bid");
+            $cntStmt->execute([':bid' => (int) $business->id]);
+            $followersCount = (int) $cntStmt->fetchColumn();
+
+            if ($userId > 0) {
+                $fStmt = $pdo->prepare(
+                    "SELECT 1 FROM business_followers WHERE business_id = :bid AND user_id = :uid LIMIT 1"
+                );
+                $fStmt->execute([':bid' => (int) $business->id, ':uid' => $userId]);
+                $isFollowing = (bool) $fStmt->fetchColumn();
+            }
+        } catch (\Throwable) {
+            // graceful fallback
+        }
 
         return $this->view('business.detail', [
-            'title'    => $business->name . ' – Vicinity',
-            'business' => $business,
-            'products' => $products,
-            'services' => $services,
-            'isSaved'  => isset($savedBusinessIds[(int) $business->id]),
+            'title'          => $business->name . ' – Vicinity',
+            'business'       => $business,
+            'products'       => $products,
+            'services'       => $services,
+            'isSaved'        => isset($savedBusinessIds[(int) $business->id]),
+            'isFollowing'    => $isFollowing,
+            'followersCount' => $followersCount,
         ]);
     }
 
@@ -194,8 +218,139 @@ class BusinessController extends Controller
             }
         }
 
+        $actor      = auth()->user();
+        $actorName  = $actor->name ?? 'A neighbor';
+        $recipients = NotificationService::allUserIds((int) $userId);
+        NotificationService::notifyUsers($recipients, [
+            'title'      => 'New business: ' . $business->name,
+            'message'    => "{$actorName} listed {$business->name} ({$business->category}) at {$business->address}",
+            'type'       => 'new_business',
+            'category'   => 'businesses',
+            'icon'       => 'fa-solid fa-store',
+            'icon_color' => '#6d597a',
+            'actor_id'   => (int) $userId,
+            'link'       => '/businesses/' . (int) $business->id,
+        ]);
+
         session()->flash('success', 'Your business has been successfully registered!');
         return $this->redirect('/businesses/' . $business->id);
+    }
+
+    /**
+     * POST /api/businesses/:id/follow
+     */
+    public function toggleFollow(Request $request, string|int $id): Response
+    {
+        if (!auth()->check()) {
+            return $this->json(['error' => 'Unauthorized'], 401);
+        }
+
+        $businessId = (int) $id;
+        $userId     = (int) auth()->id();
+
+        try {
+            $pdo = Database::getInstance()->getPdo();
+            if (!Business::find($businessId)) {
+                return $this->json(['error' => 'Business not found.'], 404);
+            }
+
+            $chk = $pdo->prepare(
+                "SELECT id FROM business_followers WHERE business_id = :bid AND user_id = :uid LIMIT 1"
+            );
+            $chk->execute([':bid' => $businessId, ':uid' => $userId]);
+            $existingId = $chk->fetchColumn();
+
+            if ($existingId) {
+                $pdo->prepare("DELETE FROM business_followers WHERE id = :id")
+                    ->execute([':id' => (int) $existingId]);
+                $following = false;
+            } else {
+                $pdo->prepare(
+                    "INSERT INTO business_followers (business_id, user_id, created_at) VALUES (:bid, :uid, NOW())"
+                )->execute([':bid' => $businessId, ':uid' => $userId]);
+                $following = true;
+            }
+
+            $cntStmt = $pdo->prepare("SELECT COUNT(*) FROM business_followers WHERE business_id = :bid");
+            $cntStmt->execute([':bid' => $businessId]);
+            $followersCount = (int) $cntStmt->fetchColumn();
+
+            return $this->json([
+                'ok'              => true,
+                'business_id'     => $businessId,
+                'following'       => $following,
+                'followers_count' => $followersCount,
+            ]);
+        } catch (\Throwable) {
+            return $this->json(['error' => 'Could not update follow status.'], 500);
+        }
+    }
+
+    /**
+     * POST /businesses/:id/update
+     * Business owner updates listing info -> notifies all followers.
+     */
+    public function update(Request $request, string|int $id): Response
+    {
+        if (!auth()->check()) {
+            return $this->redirect('/login');
+        }
+
+        $userId   = (int) auth()->id();
+        $business = Business::find((int) $id);
+        if (!$business) {
+            session()->flash('error', 'Business not found.');
+            return $this->redirect('/businesses');
+        }
+
+        if ((int) $business->user_id !== $userId) {
+            session()->flash('error', 'Only the business owner can update this listing.');
+            return $this->redirect('/businesses/' . (int) $business->id);
+        }
+
+        $fields = [
+            'status'        => 'Status',
+            'opening_hours' => 'Opening Hours',
+            'price_range'   => 'Price Range',
+            'address'       => 'Address',
+            'phone'         => 'Phone',
+            'description'   => 'Description',
+        ];
+
+        $updates = [];
+        $changedLabels = [];
+        foreach ($fields as $key => $label) {
+            $incoming = trim((string) ($request->post($key) ?? ''));
+            if ($key === 'address' && $incoming === '') {
+                continue;
+            }
+            $current = trim((string) ($business->$key ?? ''));
+            if ($incoming !== $current) {
+                $updates[$key] = $incoming !== '' ? $incoming : null;
+                $changedLabels[] = $label;
+            }
+        }
+
+        if (!empty($updates)) {
+            $business->update($updates);
+            $summary = implode(', ', $changedLabels);
+            $followers = NotificationService::businessFollowerIds((int) $business->id, $userId);
+            NotificationService::notifyUsers($followers, [
+                'title'      => "{$business->name} updated their info",
+                'message'    => "Updated {$summary}" . (!empty($updates['status']) ? " (now: {$updates['status']})" : '') . (!empty($updates['opening_hours']) ? " — Hours: {$updates['opening_hours']}" : ''),
+                'type'       => 'business_update',
+                'category'   => 'businesses',
+                'icon'       => 'fa-solid fa-store',
+                'icon_color' => '#2b7a78',
+                'actor_id'   => $userId,
+                'link'       => '/businesses/' . (int) $business->id,
+            ]);
+            session()->flash('success', 'Business information updated and followers notified.');
+        } else {
+            session()->flash('success', 'No changes were made.');
+        }
+
+        return $this->redirect('/businesses/' . (int) $business->id);
     }
 
     // ── Private helpers ───────────────────────────────────────────────────────

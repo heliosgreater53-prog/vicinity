@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controllers;
 
 use App\Models\User;
+use App\Services\NotificationService;
 use Core\Controller;
 use Core\Request;
 use Core\Response;
@@ -39,6 +40,19 @@ class AuthController extends Controller
             session()->flash('error', 'Invalid email or password.');
             session()->flash('_old_email', $email);
             return $this->back();
+        }
+
+        $loggedInUser = auth()->user();
+        if ($loggedInUser) {
+            NotificationService::notifyUser((int) $loggedInUser->id, [
+                'title'      => 'Security notice: New sign-in detected',
+                'message'    => 'Your account was signed in on ' . date('M j, Y \a\t g:i A') . '. Review security settings anytime.',
+                'type'       => 'security_login',
+                'category'   => 'security',
+                'icon'       => 'fa-solid fa-shield-halved',
+                'icon_color' => '#c0392b',
+                'link'       => '/settings#account',
+            ]);
         }
 
         session()->flash('success', 'Welcome back!');
@@ -93,6 +107,26 @@ class AuthController extends Controller
             }
 
             auth()->login($user);
+
+            NotificationService::notifyUser((int) $user->id, [
+                'title'      => 'Welcome to Vicinity!',
+                'message'    => 'Thanks for joining your neighborhood network. Explore local posts, groups, events, and businesses.',
+                'type'       => 'vicinity_push',
+                'category'   => 'system',
+                'icon'       => 'fa-solid fa-bullhorn',
+                'icon_color' => '#16a34a',
+                'link'       => '/home',
+            ]);
+            NotificationService::notifyUser((int) $user->id, [
+                'title'      => 'Account security active',
+                'message'    => 'Your Vicinity account was created and secured. Manage your password and privacy preferences in Settings.',
+                'type'       => 'security_update',
+                'category'   => 'security',
+                'icon'       => 'fa-solid fa-shield-halved',
+                'icon_color' => '#c0392b',
+                'link'       => '/settings#account',
+            ]);
+
             session()->flash('success', 'Welcome to Vicinity! Your account has been created.');
 
             return $this->redirect('/home');

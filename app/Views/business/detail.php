@@ -44,6 +44,78 @@
   object-fit: contain;
   padding: 4px;
 }
+.btn-follow.following {
+  border-color: #e74c3c !important;
+  color: #e74c3c !important;
+  background: rgba(231, 76, 60, 0.08) !important;
+}
+.biz-edit-modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  background: rgba(8, 12, 10, 0.72);
+  backdrop-filter: blur(4px);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+.biz-edit-modal-overlay.open {
+  display: flex;
+}
+.biz-edit-modal {
+  width: 100%;
+  max-width: 560px;
+  max-height: 90vh;
+  overflow-y: auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 20px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.4);
+}
+.biz-edit-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+.biz-edit-modal-head h3 {
+  margin: 0;
+  font-size: 1.08rem;
+  color: var(--text-1);
+}
+.biz-edit-close {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text-1);
+  cursor: pointer;
+}
+.biz-edit-field {
+  margin-bottom: 12px;
+}
+.biz-edit-field label {
+  display: block;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--text-2);
+  margin-bottom: 5px;
+}
+.biz-edit-field input,
+.biz-edit-field select,
+.biz-edit-field textarea {
+  width: 100%;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text-1);
+  font-family: inherit;
+  font-size: 0.9rem;
+}
 </style>
 <?php $this->endSection(); ?>
 
@@ -114,13 +186,28 @@
             </div>
 
             <!-- Action Buttons -->
+            <?php
+              $bizFollowing   = !empty($isFollowing);
+              $followersCount = (int) ($followersCount ?? 0);
+              $isBizOwner     = auth()->check() && (int) auth()->id() === (int) ($business->user_id ?? 0);
+            ?>
             <div class="detail-actions">
-              <a href="#" class="btn-follow">
-                <i class="fa-solid fa-heart"></i> Follow
-              </a>
+              <button type="button"
+                      class="btn-follow js-follow-business<?= $bizFollowing ? ' following' : '' ?>"
+                      data-business-id="<?= (int) $business->id ?>"
+                      aria-pressed="<?= $bizFollowing ? 'true' : 'false' ?>">
+                <i class="fa-solid fa-heart"></i>
+                <span class="js-follow-label"><?= $bizFollowing ? 'Following' : 'Follow' ?></span>
+                <span id="businessFollowersCount" style="opacity:0.8;font-size:0.85em;">(<?= $followersCount ?>)</span>
+              </button>
               <a href="#" class="btn-message">
                 <i class="fa-solid fa-message"></i> Message
               </a>
+              <?php if ($isBizOwner): ?>
+                <button type="button" class="btn-message" id="openBizEditModal">
+                  <i class="fa-solid fa-pen-to-square"></i> Update Info
+                </button>
+              <?php endif; ?>
               <?php $bizSaved = !empty($isSaved); ?>
               <button type="button"
                       class="btn-bookmark-detail js-bookmark-btn<?= $bizSaved ? ' saved is-saved' : '' ?>"
@@ -241,9 +328,56 @@
           </section>
         </div>
 
+        <?php if (!empty($isBizOwner)): ?>
+        <div class="biz-edit-modal-overlay" id="bizEditModalOverlay" role="dialog" aria-modal="true" aria-labelledby="bizEditTitle">
+          <div class="biz-edit-modal">
+            <div class="biz-edit-modal-head">
+              <h3 id="bizEditTitle"><i class="fa-solid fa-pen-to-square" style="color:var(--accent);margin-right:6px;"></i>Update Business Information</h3>
+              <button type="button" class="biz-edit-close" id="closeBizEditModal" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <form action="/businesses/<?= (int) $business->id ?>/update" method="POST">
+              <?= csrf_field() ?>
+              <div class="biz-edit-field">
+                <label for="bizStatus">Status</label>
+                <select id="bizStatus" name="status">
+                  <?php foreach (['Open Now', 'Closed Today', 'Temporarily Closed', 'By Appointment'] as $st): ?>
+                    <option value="<?= e($st) ?>" <?= ($business->status ?? '') === $st ? 'selected' : '' ?>><?= e($st) ?></option>
+                  <?php endforeach; ?>
+                </select>
+              </div>
+              <div class="biz-edit-field">
+                <label for="bizHours">Opening Hours</label>
+                <input type="text" id="bizHours" name="opening_hours" value="<?= e($business->opening_hours ?? '') ?>" />
+              </div>
+              <div class="biz-edit-field">
+                <label for="bizPrice">Price Range</label>
+                <input type="text" id="bizPrice" name="price_range" value="<?= e($business->price_range ?? '') ?>" />
+              </div>
+              <div class="biz-edit-field">
+                <label for="bizAddress">Address</label>
+                <input type="text" id="bizAddress" name="address" value="<?= e($business->address ?? '') ?>" required />
+              </div>
+              <div class="biz-edit-field">
+                <label for="bizPhone">Phone</label>
+                <input type="text" id="bizPhone" name="phone" value="<?= e($business->phone ?? '') ?>" />
+              </div>
+              <div class="biz-edit-field">
+                <label for="bizDescription">Description</label>
+                <textarea id="bizDescription" name="description" rows="3"><?= e($business->description ?? '') ?></textarea>
+              </div>
+              <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:16px;">
+                <button type="button" class="btn-message" id="cancelBizEditModal">Cancel</button>
+                <button type="submit" class="btn-follow" style="background:var(--accent);color:#fff;border-color:var(--accent);cursor:pointer;">Save &amp; Notify Followers</button>
+              </div>
+            </form>
+          </div>
+        </div>
+        <?php endif; ?>
+
 <?php $this->section('scripts'); ?>
 <script>
   document.addEventListener('DOMContentLoaded', () => {
+    const bizCsrf = '<?= csrf_token() ?>';
     const backLink = document.querySelector('.back-link');
     if (backLink) {
       backLink.addEventListener('click', (e) => {
@@ -254,20 +388,67 @@
       });
     }
 
-    const followBtn = document.querySelector('.btn-follow');
+    const followBtn = document.querySelector('.js-follow-business');
     if (followBtn) {
-      followBtn.addEventListener('click', (e) => {
+      followBtn.addEventListener('click', async (e) => {
         e.preventDefault();
-        const isFollowing = followBtn.classList.toggle('following');
-        followBtn.innerHTML = isFollowing
-          ? '<i class="fa-solid fa-heart" style="color:#e74c3c;"></i> Following'
-          : '<i class="fa-solid fa-heart"></i> Follow';
-        followBtn.style.borderColor = isFollowing ? '#e74c3c' : '';
-        followBtn.style.color       = isFollowing ? '#e74c3c' : '';
+        if (followBtn.disabled) return;
+        const bizId = followBtn.dataset.businessId;
+        if (!bizId) return;
+
+        followBtn.disabled = true;
+        try {
+          const res = await fetch(`/api/businesses/${encodeURIComponent(bizId)}/follow`, {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-CSRF-TOKEN': bizCsrf,
+              'Accept': 'application/json'
+            },
+            body: JSON.stringify({ _csrf_token: bizCsrf })
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || !data.ok) return;
+
+          const following = !!data.following;
+          followBtn.classList.toggle('following', following);
+          followBtn.setAttribute('aria-pressed', following ? 'true' : 'false');
+          const lbl = followBtn.querySelector('.js-follow-label');
+          if (lbl) lbl.textContent = following ? 'Following' : 'Follow';
+          const cnt = document.getElementById('businessFollowersCount');
+          if (cnt && typeof data.followers_count === 'number') {
+            cnt.textContent = `(${data.followers_count})`;
+          }
+        } finally {
+          followBtn.disabled = false;
+        }
       });
     }
 
-    const messageBtn = document.querySelector('.btn-message');
+    const editOverlay = document.getElementById('bizEditModalOverlay');
+    const openEditBtn = document.getElementById('openBizEditModal');
+    const closeEditBtn = document.getElementById('closeBizEditModal');
+    const cancelEditBtn = document.getElementById('cancelBizEditModal');
+    const closeEditModal = () => editOverlay && editOverlay.classList.remove('open');
+
+    if (openEditBtn && editOverlay) {
+      openEditBtn.addEventListener('click', () => editOverlay.classList.add('open'));
+    }
+    if (closeEditBtn) closeEditBtn.addEventListener('click', closeEditModal);
+    if (cancelEditBtn) cancelEditBtn.addEventListener('click', closeEditModal);
+    if (editOverlay) {
+      editOverlay.addEventListener('click', (e) => {
+        if (e.target === editOverlay) closeEditModal();
+      });
+    }
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && editOverlay && editOverlay.classList.contains('open')) {
+        closeEditModal();
+      }
+    });
+
+    const messageBtn = document.querySelector('.btn-message:not(#openBizEditModal):not(#cancelBizEditModal)');
     if (messageBtn) {
       messageBtn.addEventListener('click', (e) => {
         if (messageBtn.href && messageBtn.href !== '#') return; // let website links pass

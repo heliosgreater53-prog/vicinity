@@ -923,17 +923,17 @@
         </div>
       </div>
       <div class="composer-lower">
-        <button class="composer-button">
+        <button type="button" class="composer-button" onclick="window.location.href='/posts/create'">
           <i class="fa-solid fa-image"></i>
           <span>Photo</span>
         </button>
-        <button class="composer-button">
+        <button type="button" class="composer-button" onclick="window.location.href='/events/create'">
           <i class="fa-solid fa-calendar-days"></i>
           <span>Event</span>
         </button>
-        <button class="composer-button">
-          <i class="fa-solid fa-poll"></i>
-          <span>Poll</span>
+        <button type="button" class="composer-button" onclick="window.location.href='/posts/create'">
+          <i class="fa-solid fa-pen-to-square"></i>
+          <span>Post</span>
         </button>
       </div>
     </div>
@@ -942,24 +942,40 @@
     <div class="posts" id="groupFeedPosts">
       <?php if (!empty($communityPosts)): ?>
         <?php foreach ($communityPosts as $post): ?>
-          <?php $postAuthor = $post->user(); ?>
-          <?php $postGroup  = $post->community(); ?>
+          <?php
+            $postAuthor    = $post->user();
+            $postGroup     = $post->community();
+            $isAnon        = ((int) ($post->is_anonymous ?? 0)) === 1;
+            $allowComments = ((int) ($post->allow_comments ?? 1)) === 1;
+            $authorName    = $isAnon ? 'Anonymous Neighbor' : ($postAuthor->name ?? 'Community Member');
+            $authorHandle  = (!$isAnon && $postAuthor && !empty($postAuthor->handle)) ? '@' . ltrim((string) $postAuthor->handle, '@') : '';
+            $authorInit    = $isAnon ? '?' : strtoupper(substr($authorName, 0, 2));
+            $postTypeKey   = strtolower(trim((string) ($post->post_type ?? 'general')));
+            $postTypeLabel = method_exists($post, 'typeLabel') ? $post->typeLabel() : 'General';
+          ?>
           <article class="post"
                    id="post-<?= (int) $post->id ?>"
                    data-post-id="<?= (int) $post->id ?>"
-                   data-community-id="<?= (int) ($post->community_id ?? 0) ?>">
+                   data-community-id="<?= (int) ($post->community_id ?? 0) ?>"
+                   data-allow-comments="<?= $allowComments ? '1' : '0' ?>">
             <div class="post-header">
               <div class="post-user-info">
                 <div class="post-profile">
-                  <p class="profile-initials"><?= strtoupper(substr($postAuthor->name ?? 'U', 0, 2)) ?></p>
+                  <p class="profile-initials"><?= e($authorInit) ?></p>
                 </div>
                 <div class="post-info">
                   <p class="name">
-                    <?= e($postAuthor->name ?? 'Community Member') ?>
+                    <?= e($authorName) ?>
+                    <?php if ($authorHandle !== ''): ?>
+                      <span class="post-handle-inline"><?= e($authorHandle) ?></span>
+                    <?php endif; ?>
                     <?php if ($postGroup): ?>
                       <span class="community-group-badge">
                         <i class="fa-solid fa-users"></i> <?= e($postGroup->name) ?>
                       </span>
+                    <?php endif; ?>
+                    <?php if ($postTypeKey !== '' && $postTypeKey !== 'general'): ?>
+                      <span class="post-type-pill"><?= e($postTypeLabel) ?></span>
                     <?php endif; ?>
                   </p>
                   <p class="post-meta"><?= date('M j, Y', strtotime($post->created_at)) ?></p>
@@ -972,11 +988,31 @@
               </div>
             </div>
             <div class="post-content">
+              <?php if (!empty($post->title)): ?>
+                <h3 class="post-card-title"><?= e($post->title) ?></h3>
+              <?php endif; ?>
               <p class="post-text"><?= nl2br(e($post->content)) ?></p>
               <?php if (!empty($post->media_url)): ?>
                 <div class="post-image">
                   <img src="<?= e($post->media_url) ?>" alt="Post image" />
                 </div>
+              <?php endif; ?>
+              <?php if (!empty($post->video_url)): ?>
+                <div class="post-video">
+                  <video src="<?= e($post->video_url) ?>" controls preload="metadata" playsinline></video>
+                </div>
+              <?php endif; ?>
+              <?php if (!empty($post->document_url)): ?>
+                <a class="post-doc-link" href="<?= e($post->document_url) ?>" target="_blank" rel="noopener noreferrer" download>
+                  <div class="post-doc-info">
+                    <div class="post-doc-icon"><i class="fa-solid fa-file-lines"></i></div>
+                    <div style="min-width:0;">
+                      <div class="post-doc-name"><?= e($post->document_name ?: basename((string) $post->document_url)) ?></div>
+                      <div class="post-doc-sub">Click to view or download document</div>
+                    </div>
+                  </div>
+                  <i class="fa-solid fa-download" style="color:var(--accent);"></i>
+                </a>
               <?php endif; ?>
             </div>
             <div class="post-actions">
@@ -984,9 +1020,9 @@
                 <i class="fa-regular fa-thumbs-up"></i>
                 <span><?= (int)($post->likes_count ?? 0) ?> Likes</span>
               </button>
-              <button class="post-action-btn">
-                <i class="fa-regular fa-comment"></i>
-                <span><?= (int)($post->comments_count ?? 0) ?> Comments</span>
+              <button class="post-action-btn<?= $allowComments ? '' : ' post-comments-disabled-pill' ?>">
+                <i class="<?= $allowComments ? 'fa-regular fa-comment' : 'fa-solid fa-comment-slash' ?>"></i>
+                <span><?= $allowComments ? ((int)($post->comments_count ?? 0) . ' Comments') : 'Comments off' ?></span>
               </button>
               <button class="post-action-btn">
                 <i class="fa-solid fa-share-nodes"></i>
@@ -1537,13 +1573,36 @@
       article.dataset.postId = String(post.id);
       article.dataset.communityId = String(post.community_id);
 
+      const titleHtml = post.title ? `<h3 class="post-card-title">${esc(post.title)}</h3>` : '';
       const formattedContent = esc(post.content || '').replace(/\r?\n/g, '<br>');
       const mediaHtml = post.media_url
         ? `<div class="post-image"><img src="${esc(post.media_url)}" alt="Post image" /></div>`
         : '';
+      const videoHtml = post.video_url
+        ? `<div class="post-video"><video src="${esc(post.video_url)}" controls preload="metadata" playsinline></video></div>`
+        : '';
+      const docHtml = post.document_url
+        ? `<a class="post-doc-link" href="${esc(post.document_url)}" target="_blank" rel="noopener noreferrer" download>
+             <div class="post-doc-info">
+               <div class="post-doc-icon"><i class="fa-solid fa-file-lines"></i></div>
+               <div style="min-width:0;">
+                 <div class="post-doc-name">${esc(post.document_name || 'Document')}</div>
+                 <div class="post-doc-sub">Click to view or download document</div>
+               </div>
+             </div>
+             <i class="fa-solid fa-download" style="color:var(--accent);"></i>
+           </a>`
+        : '';
       const groupBadge = post.group_name
         ? `<span class="community-group-badge"><i class="fa-solid fa-users"></i> ${esc(post.group_name)}</span>`
         : '';
+      const typePill = post.post_type && post.post_type !== 'general' && post.post_type_label
+        ? `<span class="post-type-pill">${esc(post.post_type_label)}</span>`
+        : '';
+      const handleHtml = post.author_handle
+        ? `<span class="post-handle-inline">@${esc(String(post.author_handle).replace(/^@+/, ''))}</span>`
+        : '';
+      const allowComm = post.allow_comments !== false;
 
       article.innerHTML = `
         <div class="post-header">
@@ -1554,7 +1613,9 @@
             <div class="post-info">
               <p class="name">
                 ${esc(post.author_name || 'Community Member')}
+                ${handleHtml}
                 ${groupBadge}
+                ${typePill}
               </p>
               <p class="post-meta">${esc(post.formatted_date || '')}</p>
             </div>
@@ -1566,17 +1627,20 @@
           </div>
         </div>
         <div class="post-content">
+          ${titleHtml}
           <p class="post-text">${formattedContent}</p>
           ${mediaHtml}
+          ${videoHtml}
+          ${docHtml}
         </div>
         <div class="post-actions">
           <button class="post-action-btn">
             <i class="fa-regular fa-thumbs-up"></i>
             <span>${parseInt(post.likes_count, 10) || 0} Likes</span>
           </button>
-          <button class="post-action-btn">
-            <i class="fa-regular fa-comment"></i>
-            <span>${parseInt(post.comments_count, 10) || 0} Comments</span>
+          <button class="post-action-btn${allowComm ? '' : ' post-comments-disabled-pill'}">
+            <i class="${allowComm ? 'fa-regular fa-comment' : 'fa-solid fa-comment-slash'}"></i>
+            <span>${allowComm ? ((parseInt(post.comments_count, 10) || 0) + ' Comments') : 'Comments off'}</span>
           </button>
           <button class="post-action-btn">
             <i class="fa-solid fa-share-nodes"></i>

@@ -31,6 +31,9 @@ class User extends Model
         'yaba'            => 'Yaba LGA',
         'lekki'           => 'Lekki LGA',
         'victoria-island' => 'Victoria Island LGA',
+        'mushin'          => 'Mushin LGA',
+        'mainland'        => 'Mainland LGA',
+        'apapa'           => 'Apapa LGA',
         'other'           => 'Other',
     ];
 

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controllers;
 
 use App\Models\SavedItem;
+use App\Services\NotificationService;
 use Core\Controller;
 use Core\Database;
 use Core\Request;
@@ -654,7 +655,8 @@ class GroupController extends Controller
             $db  = Database::getInstance();
             $pdo = $db->getPdo();
 
-            if (!$db->table('communities')->find($communityId)) {
+            $community = $db->table('communities')->find($communityId);
+            if (!$community) {
                 return $this->json(['error' => 'Group not found'], 404);
             }
             if (!$this->isAdmin($pdo, $communityId, $actorId)) {
@@ -679,6 +681,20 @@ class GroupController extends Controller
                 ':cid'     => $communityId,
                 ':inviter' => $actorId,
                 ':invitee' => $inviteeId,
+            ]);
+
+            $inviter     = auth()->user();
+            $inviterName = $inviter->name ?? 'A group admin';
+            $groupName   = $community['name'] ?? 'Community Group';
+            NotificationService::notifyUser($inviteeId, [
+                'title'      => "Group invitation: {$groupName}",
+                'message'    => "{$inviterName} invited you to join {$groupName}",
+                'type'       => 'group_invite',
+                'category'   => 'groups',
+                'icon'       => 'fa-solid fa-envelope-open-text',
+                'icon_color' => '#36a036',
+                'actor_id'   => $actorId,
+                'link'       => '/community#invitations',
             ]);
 
             return $this->json(['ok' => true, 'status' => 'pending', 'user_id' => $inviteeId]);
@@ -812,8 +828,9 @@ class GroupController extends Controller
             "SELECT id FROM community_members WHERE community_id = :cid AND user_id = :uid LIMIT 1"
         );
         $check->execute([':cid' => $communityId, ':uid' => $userId]);
+        $wasMember = (bool) $check->fetchColumn();
 
-        if (!$check->fetchColumn()) {
+        if (!$wasMember) {
             $role = ((int) $community['user_id'] === $userId) ? 'admin' : 'member';
             $db->table('community_members')->insert([
                 'community_id' => $communityId,
@@ -821,6 +838,21 @@ class GroupController extends Controller
                 'role'         => $role,
                 'is_muted'     => 0,
                 'joined_at'    => now(),
+            ]);
+
+            $joinerRow  = $db->table('users')->select('name')->find($userId);
+            $joinerName = $joinerRow['name'] ?? 'A neighbor';
+            $groupName  = $community['name'] ?? 'your group';
+            $admins     = NotificationService::groupAdminIds($communityId, $userId);
+            NotificationService::notifyUsers($admins, [
+                'title'      => "New member in {$groupName}",
+                'message'    => "{$joinerName} joined your group",
+                'type'       => 'group_join',
+                'category'   => 'groups',
+                'icon'       => 'fa-solid fa-user-plus',
+                'icon_color' => '#36a036',
+                'actor_id'   => $userId,
+                'link'       => "/community?group={$communityId}",
             ]);
         }
 
@@ -833,9 +865,10 @@ class GroupController extends Controller
         $membersCount = $this->syncMembersCount($pdo, $db, $communityId);
 
         $postsStmt = $pdo->prepare(
-            "SELECT p.id, p.user_id, p.community_id, p.content, p.media_url,
-                    p.likes_count, p.comments_count, p.created_at,
-                    u.name AS author_name,
+            "SELECT p.id, p.user_id, p.community_id, p.post_type, p.title, p.content,
+                    p.media_url, p.video_url, p.document_url, p.document_name,
+                    p.allow_comments, p.is_anonymous, p.likes_count, p.comments_count, p.created_at,
+                    u.name AS author_name, u.handle AS author_handle,
                     c.name AS group_name
                FROM posts p
                LEFT JOIN users u ON u.id = p.user_id
@@ -850,21 +883,32 @@ class GroupController extends Controller
         $savedPostIds = SavedItem::savedIdsForUser($userId, 'post');
 
         $posts = array_map(function (array $p) use ($savedPostIds): array {
-            $authorName = $p['author_name'] ?: 'Community Member';
+            $isAnon     = ((int) ($p['is_anonymous'] ?? 0)) === 1;
+            $authorName = $isAnon ? 'Anonymous Neighbor' : ($p['author_name'] ?: 'Community Member');
+            $typeKey    = strtolower(trim((string) ($p['post_type'] ?? 'general')));
             return [
-                'id'             => (int) $p['id'],
-                'user_id'        => (int) $p['user_id'],
-                'community_id'   => (int) $p['community_id'],
-                'author_name'    => $authorName,
-                'initials'       => strtoupper(substr($authorName, 0, 2)),
-                'group_name'     => $p['group_name'] ?: '',
-                'content'        => $p['content'],
-                'media_url'      => $p['media_url'],
-                'likes_count'    => (int) ($p['likes_count'] ?? 0),
-                'comments_count' => (int) ($p['comments_count'] ?? 0),
-                'is_saved'       => isset($savedPostIds[(int) $p['id']]),
-                'created_at'     => $p['created_at'],
-                'formatted_date' => date('M j, Y', strtotime($p['created_at'])),
+                'id'              => (int) $p['id'],
+                'user_id'         => (int) $p['user_id'],
+                'community_id'    => (int) $p['community_id'],
+                'post_type'       => $typeKey,
+                'post_type_label' => \App\Models\Post::TYPE_LABELS[$typeKey] ?? 'General',
+                'title'           => $p['title'] ?? null,
+                'author_name'     => $authorName,
+                'author_handle'   => $isAnon ? null : ($p['author_handle'] ?: null),
+                'initials'        => $isAnon ? '?' : strtoupper(substr($authorName, 0, 2)),
+                'group_name'      => $p['group_name'] ?: '',
+                'content'         => $p['content'],
+                'media_url'       => $p['media_url'],
+                'video_url'       => $p['video_url'] ?? null,
+                'document_url'    => $p['document_url'] ?? null,
+                'document_name'   => $p['document_name'] ?? null,
+                'allow_comments'  => ((int) ($p['allow_comments'] ?? 1)) === 1,
+                'is_anonymous'    => $isAnon,
+                'likes_count'     => (int) ($p['likes_count'] ?? 0),
+                'comments_count'  => (int) ($p['comments_count'] ?? 0),
+                'is_saved'        => isset($savedPostIds[(int) $p['id']]),
+                'created_at'      => $p['created_at'],
+                'formatted_date'  => date('M j, Y', strtotime($p['created_at'])),
             ];
         }, $rawPosts);
 
