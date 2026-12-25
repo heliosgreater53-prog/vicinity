@@ -319,9 +319,15 @@ $router->post('/api/people/:id/block', [PeopleController::class, 'block'])
     ->middleware('AuthMiddleware')
     ->middleware('CsrfMiddleware');
 
-// Real-time Direct Messenger API (JSON)
+// Real-time Direct Messenger API (JSON) — literal routes MUST come before /:id wildcard
 $router->get('/api/messages/contacts', [PeopleController::class, 'messagesContacts'])
     ->middleware('AuthMiddleware');
+$router->post('/api/messages/upload', [MessageShareController::class, 'uploadAttachment'])
+    ->middleware('AuthMiddleware')
+    ->middleware('CsrfMiddleware');
+$router->post('/api/messages/typing', [MessageShareController::class, 'setTyping'])
+    ->middleware('AuthMiddleware')
+    ->middleware('CsrfMiddleware');
 $router->get('/api/messages/:id', [PeopleController::class, 'conversation'])
     ->middleware('AuthMiddleware');
 $router->post('/api/messages/:id', [PeopleController::class, 'sendDirectMessage'])
@@ -389,6 +395,9 @@ $router->post('/api/store/giveaways/:id/join', [StoreController::class, 'joinGiv
     ->middleware('AuthMiddleware')
     ->middleware('CsrfMiddleware');
 $router->post('/api/store/giveaways/:id/draw', [StoreController::class, 'drawGiveaway'])
+    ->middleware('AuthMiddleware')
+    ->middleware('CsrfMiddleware');
+$router->post('/api/store/giveaways/:id/winner', [StoreController::class, 'pickWinner'])
     ->middleware('AuthMiddleware')
     ->middleware('CsrfMiddleware');
 
@@ -460,14 +469,9 @@ $router->post('/api/saved/assign', [SavedController::class, 'assignCollection'])
     ->middleware('CsrfMiddleware');
 
 // -----------------------------------------------------------------------------
-// Rich Messaging Enhancements (Attachments, Typing, Reactions, Edit, Delete)
+// Rich Messaging Enhancements (Reactions, Edit, Delete)
+// Note: /api/messages/upload and /api/messages/typing are registered above /:id
 // -----------------------------------------------------------------------------
-$router->post('/api/messages/upload', [MessageShareController::class, 'uploadAttachment'])
-    ->middleware('AuthMiddleware')
-    ->middleware('CsrfMiddleware');
-$router->post('/api/messages/typing', [MessageShareController::class, 'setTyping'])
-    ->middleware('AuthMiddleware')
-    ->middleware('CsrfMiddleware');
 $router->post('/api/messages/:id/react', [MessageShareController::class, 'reactDm'])
     ->middleware('AuthMiddleware')
     ->middleware('CsrfMiddleware');

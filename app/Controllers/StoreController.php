@@ -452,17 +452,19 @@ class StoreController extends Controller
             $winners = array_slice($entries, 0, min($maxW, count($entries)));
 
             $markStmt = $pdo->prepare("UPDATE store_giveaway_entries SET is_winner = 1 WHERE id = :eid");
+            $hostUser = auth()->user();
+            $hostName = $hostUser->name ?? 'the host';
             foreach ($winners as $w) {
                 $markStmt->execute([':eid' => (int) $w['id']]);
                 NotificationService::notifyUser((int) $w['user_id'], [
-                    'title'      => 'You won a giveaway! 🎉',
-                    'message'    => "Congratulations! You won \"{$ga['prize_name']}\" in \"{$ga['title']}\". Message the host to claim it!",
+                    'title'      => "You won: {$ga['title']}!",
+                    'message'    => "Congratulations! You won \"{$ga['prize_name']}\" hosted by {$hostName}. Come collect your prize at {$ga['location']}.",
                     'type'       => 'giveaway_winner',
-                    'category'   => 'businesses',
+                    'category'   => 'giveaways',
                     'icon'       => 'fa-solid fa-trophy',
                     'icon_color' => '#f59e0b',
                     'actor_id'   => $userId,
-                    'link'       => '/store?tab=giveaways',
+                    'link'       => '/store?tab=giveaways&past=1',
                 ]);
             }
 
@@ -475,6 +477,87 @@ class StoreController extends Controller
             ], self::fetchGiveaways($userId)));
         } catch (\Throwable) {
             return $this->json(['error' => 'Could not draw winners.'], 500);
+        }
+    }
+
+    /**
+     * POST /api/store/giveaways/:id/winner
+     * Lets the giveaway host pick a specific participant as the winner, ends the
+     * giveaway, moves it to Past Giveaways, and notifies the winner with pickup location.
+     */
+    public function pickWinner(Request $request, string|int $id): Response
+    {
+        if (!auth()->check()) {
+            return $this->json(['error' => 'Unauthorized'], 401);
+        }
+
+        $gaId     = (int) $id;
+        $userId   = (int) auth()->id();
+        $winnerId = (int) ($request->post('winner_id') ?? $request->json('winner_id') ?? 0);
+
+        if ($winnerId <= 0) {
+            return $this->json(['error' => 'Please select a valid participant.'], 422);
+        }
+
+        try {
+            $pdo = Database::getInstance()->getPdo();
+            $stmt = $pdo->prepare("SELECT * FROM store_giveaways WHERE id = :id LIMIT 1");
+            $stmt->execute([':id' => $gaId]);
+            $ga = $stmt->fetch(\PDO::FETCH_ASSOC);
+
+            if (!$ga) {
+                return $this->json(['error' => 'Giveaway not found.'], 404);
+            }
+            if ((int) $ga['user_id'] !== $userId) {
+                return $this->json(['error' => 'Only the giveaway creator can select a winner.'], 403);
+            }
+            if (($ga['status'] ?? 'active') !== 'active') {
+                return $this->json(['error' => 'This giveaway has already ended.'], 422);
+            }
+
+            $eStmt = $pdo->prepare(
+                "SELECT e.id, u.name
+                   FROM store_giveaway_entries e
+                   JOIN users u ON u.id = e.user_id
+                  WHERE e.giveaway_id = :gid AND e.user_id = :uid
+                  LIMIT 1"
+            );
+            $eStmt->execute([':gid' => $gaId, ':uid' => $winnerId]);
+            $entry = $eStmt->fetch(\PDO::FETCH_ASSOC);
+
+            if (!$entry) {
+                return $this->json(['error' => 'That user is not participating in this giveaway.'], 404);
+            }
+
+            // Reset any prior winner flags (clean single-winner state) and mark selected participant
+            $pdo->prepare("UPDATE store_giveaway_entries SET is_winner = 0 WHERE giveaway_id = :gid")
+                ->execute([':gid' => $gaId]);
+            $pdo->prepare("UPDATE store_giveaway_entries SET is_winner = 1 WHERE id = :eid")
+                ->execute([':eid' => (int) $entry['id']]);
+            $pdo->prepare("UPDATE store_giveaways SET status = 'ended', ended_at = NOW(), updated_at = NOW() WHERE id = :id")
+                ->execute([':id' => $gaId]);
+
+            $hostUser   = auth()->user();
+            $hostName   = $hostUser->name ?? 'the host';
+            $winnerName = (string) ($entry['name'] ?: 'Winner');
+
+            NotificationService::notifyUser($winnerId, [
+                'title'      => "You won: {$ga['title']}!",
+                'message'    => "Congratulations {$winnerName}! You won \"{$ga['prize_name']}\" hosted by {$hostName}. Please come collect your prize at {$ga['location']}.",
+                'type'       => 'giveaway_winner',
+                'category'   => 'giveaways',
+                'icon'       => 'fa-solid fa-trophy',
+                'icon_color' => '#f59e0b',
+                'actor_id'   => $userId,
+                'link'       => '/store?tab=giveaways&past=1',
+            ]);
+
+            return $this->json(array_merge([
+                'ok'      => true,
+                'message' => "{$winnerName} has been chosen as the winner and notified to collect their prize at {$ga['location']}!",
+            ], self::fetchGiveaways($userId)));
+        } catch (\Throwable) {
+            return $this->json(['error' => 'Could not select winner.'], 500);
         }
     }
 
@@ -493,7 +576,7 @@ class StoreController extends Controller
             )->fetchAll(\PDO::FETCH_ASSOC);
 
             $entriesStmt = $pdo->query(
-                "SELECT e.giveaway_id, e.user_id, e.is_winner, u.name, u.avatar, u.handle
+                "SELECT e.giveaway_id, e.user_id, e.is_winner, e.created_at, u.name, u.avatar, u.handle, u.is_verified
                    FROM store_giveaway_entries e
                    JOIN users u ON u.id = e.user_id
                   ORDER BY e.is_winner DESC, e.created_at ASC"
@@ -507,23 +590,29 @@ class StoreController extends Controller
             $past   = [];
 
             foreach ($rows as $r) {
-                $gid     = (int) $r['id'];
-                $entries = $byGa[$gid] ?? [];
-                $joined  = false;
-                $winners = [];
+                $gid          = (int) $r['id'];
+                $entries      = $byGa[$gid] ?? [];
+                $joined       = false;
+                $winners      = [];
+                $participants = [];
                 foreach ($entries as $e) {
                     if ((int) $e['user_id'] === $viewerId) {
                         $joined = true;
                     }
-                    if (!empty($e['is_winner'])) {
-                        $wName = (string) $e['name'];
-                        $winners[] = [
-                            'id'       => (int) $e['user_id'],
-                            'name'     => $wName,
-                            'initials' => strtoupper(mb_substr($wName, 0, 2)),
-                            'avatar'   => $e['avatar'] ?: null,
-                            'handle'   => !empty($e['handle']) ? '@' . ltrim((string) $e['handle'], '@') : null,
-                        ];
+                    $pName = (string) $e['name'];
+                    $person = [
+                        'id'          => (int) $e['user_id'],
+                        'name'        => $pName,
+                        'initials'    => strtoupper(mb_substr($pName, 0, 2)),
+                        'avatar'      => $e['avatar'] ?: null,
+                        'handle'      => !empty($e['handle']) ? '@' . ltrim((string) $e['handle'], '@') : null,
+                        'is_verified' => (bool) ($e['is_verified'] ?? false),
+                        'is_winner'   => !empty($e['is_winner']),
+                        'joined_at'   => !empty($e['created_at']) ? date('M j, g:i A', strtotime((string) $e['created_at'])) : '',
+                    ];
+                    $participants[] = $person;
+                    if ($person['is_winner']) {
+                        $winners[] = $person;
                     }
                 }
 
@@ -542,11 +631,12 @@ class StoreController extends Controller
                     'location'        => (string) $r['location'],
                     'image_url'       => $r['image_url'] ?: null,
                     'max_winners'     => (int) ($r['max_winners'] ?? 1),
-                    'ends_label'      => !empty($r['ends_at']) ? date('M j, Y • g:i A', strtotime((string) $r['ends_at'])) : 'Until host draws winner',
+                    'ends_label'      => !empty($r['ends_at']) ? date('M j, Y • g:i A', strtotime((string) $r['ends_at'])) : 'Until host picks winner',
                     'ended_label'     => !empty($r['ended_at']) ? date('M j, Y', strtotime((string) $r['ended_at'])) : '',
                     'status'          => (string) $r['status'],
                     'entries_count'   => count($entries),
                     'has_joined'      => $joined,
+                    'participants'    => $participants,
                     'winners'         => $winners,
                 ];
 

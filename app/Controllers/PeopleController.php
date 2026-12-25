@@ -678,7 +678,7 @@ class PeopleController extends Controller
                 }
 
                 $lastStmt = $pdo->prepare(
-                    "SELECT message, created_at
+                    "SELECT message, attachment_type, attachment_name, deleted_at, created_at
                        FROM direct_messages
                       WHERE (sender_id = :me1 AND receiver_id = :f1)
                          OR (sender_id = :f2 AND receiver_id = :me2)
@@ -687,6 +687,22 @@ class PeopleController extends Controller
                 );
                 $lastStmt->execute([':me1' => $userId, ':f1' => $fid, ':f2' => $fid, ':me2' => $userId]);
                 $lastRow = $lastStmt->fetch(\PDO::FETCH_ASSOC);
+
+                $lastPreview = '';
+                if ($lastRow) {
+                    if (!empty($lastRow['deleted_at'])) {
+                        $lastPreview = 'Message deleted';
+                    } elseif (trim((string) ($lastRow['message'] ?? '')) !== '') {
+                        $lastPreview = (string) $lastRow['message'];
+                    } elseif (!empty($lastRow['attachment_type'])) {
+                        $lastPreview = match ((string) $lastRow['attachment_type']) {
+                            'image' => 'Photo',
+                            'video' => 'Video',
+                            'audio' => 'Audio',
+                            default => 'Document' . (!empty($lastRow['attachment_name']) ? ': ' . $lastRow['attachment_name'] : ''),
+                        };
+                    }
+                }
 
                 $unrStmt = $pdo->prepare(
                     "SELECT COUNT(*) FROM direct_messages WHERE sender_id = :f AND receiver_id = :me AND is_read = 0"
@@ -704,7 +720,7 @@ class PeopleController extends Controller
                     'avatar'          => $row['avatar'] ?: null,
                     'is_online'       => $isOnline,
                     'status_label'    => $this->presenceLabel($isOnline, $row['last_seen_at'] ?? null),
-                    'last_message'    => $lastRow['message'] ?? '',
+                    'last_message'    => $lastPreview,
                     'last_time'       => !empty($lastRow['created_at']) ? date('g:i A', strtotime((string) $lastRow['created_at'])) : '',
                     'unread_count'    => $unread,
                 ];
@@ -778,18 +794,32 @@ class PeopleController extends Controller
                   WHERE sender_id = :f AND receiver_id = :me AND is_read = 0"
             )->execute([':f' => $friendId, ':me' => $userId]);
 
-            // Check typing indicator from friend
-            $isTyping = false;
-            try {
-                $tStmt = $pdo->prepare(
-                    "SELECT 1 FROM typing_states
-                      WHERE user_id = :f AND scope = 'dm' AND target_id = :me
-                        AND updated_at >= DATE_SUB(NOW(), INTERVAL 6 SECOND)
-                      LIMIT 1"
-                );
-                $tStmt->execute([':f' => $friendId, ':me' => $userId]);
-                $isTyping = (bool) $tStmt->fetchColumn();
-            } catch (\Throwable) {}
+            // Check typing indicator ONLY from the OTHER person ($friendId typing to $userId)
+            $isTyping     = false;
+            $typingUserId = null;
+            $typingName   = null;
+            if ($friendId !== $userId) {
+                try {
+                    $tStmt = $pdo->prepare(
+                        "SELECT u.id, u.name
+                           FROM typing_states ts
+                           JOIN users u ON u.id = ts.user_id
+                          WHERE ts.user_id = :f
+                            AND ts.scope = 'dm'
+                            AND ts.target_id = :me
+                            AND ts.user_id != :not_me
+                            AND ts.updated_at >= DATE_SUB(NOW(), INTERVAL 6 SECOND)
+                          LIMIT 1"
+                    );
+                    $tStmt->execute([':f' => $friendId, ':me' => $userId, ':not_me' => $userId]);
+                    $tRow = $tStmt->fetch(\PDO::FETCH_ASSOC);
+                    if ($tRow) {
+                        $isTyping     = true;
+                        $typingUserId = (int) $tRow['id'];
+                        $typingName   = (string) $tRow['name'];
+                    }
+                } catch (\Throwable) {}
+            }
 
             $msgIds = array_map(static fn (array $r): int => (int) $r['id'], $rows);
             $reactionsMap = MessageShareController::loadReactionsForMessages($pdo, 'direct_message_reactions', $msgIds, $userId);
@@ -835,9 +865,11 @@ class PeopleController extends Controller
 
             $isOnline = (bool) $fRow['is_online'];
             return $this->json([
-                'ok'        => true,
-                'is_typing' => $isTyping,
-                'friend'    => [
+                'ok'               => true,
+                'is_typing'        => $isTyping,
+                'typing_user_id'   => $typingUserId,
+                'typing_user_name' => $typingName,
+                'friend'           => [
                     'id'           => (int) $fRow['id'],
                     'name'         => (string) $fRow['name'],
                     'handle'       => $this->cleanHandle($fRow['handle'] ?? null),

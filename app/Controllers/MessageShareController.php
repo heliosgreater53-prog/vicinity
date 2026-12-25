@@ -24,20 +24,55 @@ use Core\Response;
 class MessageShareController extends Controller
 {
     private const UPLOAD_DIR = 'uploads/chat';
-    private const MAX_SIZE   = 12 * 1024 * 1024;
-    private const ALLOWED_MIME = [
-        'image/jpeg' => ['image', 'jpg'],
-        'image/png'  => ['image', 'png'],
-        'image/gif'  => ['image', 'gif'],
-        'image/webp' => ['image', 'webp'],
-        'application/pdf' => ['file', 'pdf'],
-        'text/plain' => ['file', 'txt'],
-        'audio/mpeg' => ['audio', 'mp3'],
-        'audio/webm' => ['audio', 'webm'],
-        'audio/ogg'  => ['audio', 'ogg'],
-        'audio/mp4'  => ['audio', 'm4a'],
+    private const MAX_IMAGE_SIZE = 10 * 1024 * 1024;
+    private const MAX_VIDEO_SIZE = 50 * 1024 * 1024;
+    private const MAX_AUDIO_SIZE = 15 * 1024 * 1024;
+    private const MAX_FILE_SIZE  = 15 * 1024 * 1024;
+
+    private const IMAGE_MIMES = [
+        'image/jpeg' => 'jpg',
+        'image/png'  => 'png',
+        'image/gif'  => 'gif',
+        'image/webp' => 'webp',
+    ];
+    private const VIDEO_MIMES = [
+        'video/mp4'        => 'mp4',
+        'video/webm'       => 'webm',
+        'video/ogg'        => 'ogv',
+        'video/quicktime'  => 'mov',
+        'video/x-msvideo'  => 'avi',
+        'video/x-matroska' => 'mkv',
+    ];
+    private const AUDIO_MIMES = [
+        'audio/mpeg' => 'mp3',
+        'audio/mp3'  => 'mp3',
+        'audio/webm' => 'webm',
+        'audio/ogg'  => 'ogg',
+        'audio/mp4'  => 'm4a',
+        'audio/wav'  => 'wav',
+        'audio/x-wav' => 'wav',
+    ];
+    private const DOC_EXTS = ['pdf', 'doc', 'docx', 'txt', 'csv', 'xls', 'xlsx', 'ppt', 'pptx'];
+    private const DOC_MIMES = [
+        'application/pdf',
+        'application/msword',
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        'application/vnd.ms-excel',
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'application/vnd.ms-powerpoint',
+        'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+        'text/plain',
+        'text/csv',
+        'application/zip',
+        'application/octet-stream',
     ];
 
+    /**
+     * POST /api/messages/upload
+     * Supports chunked FormData (`chunk_b64`, `chunk_index`, `total_chunks`, `upload_id`),
+     * single-request base64 (`data`), and classic multipart `$_FILES['file']`.
+     * Accepts images, videos, audio, and documents reliably even when upload_tmp_dir is unset.
+     */
     public function uploadAttachment(Request $request): Response
     {
         if (!auth()->check()) {
@@ -45,39 +80,176 @@ class MessageShareController extends Controller
         }
         $userId = (int) auth()->id();
 
-        if (empty($_FILES['file']) || ($_FILES['file']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
-            return $this->json(['error' => 'No file uploaded.'], 422);
-        }
-        $file = $_FILES['file'];
-        if (($file['size'] ?? 0) > self::MAX_SIZE) {
-            return $this->json(['error' => 'File exceeds 12 MB limit.'], 422);
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_write_close();
         }
 
-        $finfo = finfo_open(FILEINFO_MIME_TYPE);
-        $mime  = $finfo ? (string) finfo_file($finfo, $file['tmp_name']) : '';
-        if ($finfo) finfo_close($finfo);
-
-        if (!isset(self::ALLOWED_MIME[$mime])) {
-            return $this->json(['error' => 'Supported files: JPG, PNG, GIF, WebP, PDF, TXT, MP3/OGG/WebM audio.'], 422);
-        }
-
-        [$kind, $ext] = self::ALLOWED_MIME[$mime];
         $uploadRoot = dirname(__DIR__, 2) . '/public/' . self::UPLOAD_DIR;
         if (!is_dir($uploadRoot)) {
             mkdir($uploadRoot, 0755, true);
         }
 
-        $filename = 'chat_' . $userId . '_' . time() . '_' . bin2hex(random_bytes(4)) . '.' . $ext;
-        if (!move_uploaded_file($file['tmp_name'], $uploadRoot . '/' . $filename)) {
-            return $this->json(['error' => 'Could not save attachment.'], 500);
+        $origName = trim((string) ($request->post('filename') ?? $request->header('X-File-Name') ?? ''));
+        $origName = rawurldecode($origName);
+        if ($origName === '' && !empty($_FILES['file']['name'])) {
+            $origName = (string) $_FILES['file']['name'];
+        }
+        $baseName  = basename(str_replace('\\', '/', $origName !== '' ? $origName : 'attachment'));
+        $clientExt = strtolower(pathinfo($baseName, PATHINFO_EXTENSION));
+
+        // ── Mode A: Chunked upload (bypasses PHP 2MB/8MB limits & broken upload_tmp_dir) ──
+        $uploadId    = preg_replace('/[^a-zA-Z0-9_-]/', '', (string) ($request->post('upload_id') ?? '')) ?? '';
+        $chunkIndex  = $request->post('chunk_index');
+        $totalChunks = $request->post('total_chunks');
+        $chunkB64    = (string) ($request->post('chunk_b64') ?? '');
+
+        if ($uploadId !== '' && $chunkIndex !== null && $totalChunks !== null) {
+            $idx   = (int) $chunkIndex;
+            $total = (int) $totalChunks;
+            if ($idx < 0 || $total < 1 || $idx >= $total || $total > 300) {
+                return $this->json(['error' => 'Invalid upload chunk metadata.'], 422);
+            }
+            if (str_starts_with($chunkB64, 'data:')) {
+                $comma = strpos($chunkB64, ',');
+                $chunkB64 = $comma !== false ? substr($chunkB64, $comma + 1) : '';
+            }
+            $bin = $chunkB64 !== '' ? base64_decode($chunkB64, true) : '';
+            if ($bin === false || $bin === '') {
+                return $this->json(['error' => 'Empty upload chunk.'], 422);
+            }
+
+            $chunksDir = $uploadRoot . '/.chunks';
+            if (!is_dir($chunksDir)) {
+                mkdir($chunksDir, 0755, true);
+            }
+            $partPath = $chunksDir . '/' . $userId . '_' . $uploadId . '.part';
+            if ($idx === 0) {
+                @unlink($partPath);
+            } elseif (!is_file($partPath)) {
+                return $this->json(['error' => 'Upload session expired. Please retry.'], 422);
+            }
+
+            $curSize = is_file($partPath) ? (int) filesize($partPath) : 0;
+            if ($curSize + strlen($bin) > self::MAX_VIDEO_SIZE) {
+                @unlink($partPath);
+                return $this->json(['error' => 'File exceeds maximum 50 MB limit.'], 422);
+            }
+            if (file_put_contents($partPath, $bin, FILE_APPEND | LOCK_EX) === false) {
+                @unlink($partPath);
+                return $this->json(['error' => 'Could not write file chunk.'], 500);
+            }
+
+            if ($idx < $total - 1) {
+                return $this->json(['ok' => true, 'complete' => false, 'chunk_index' => $idx]);
+            }
+
+            $finfo = finfo_open(FILEINFO_MIME_TYPE);
+            $mime  = $finfo ? (string) finfo_file($finfo, $partPath) : '';
+            if ($finfo) finfo_close($finfo);
+
+            $resolved = $this->resolveAttachmentType($mime, $clientExt, (int) filesize($partPath), $errMsg);
+            if ($resolved === null) {
+                @unlink($partPath);
+                return $this->json(['error' => $errMsg], 422);
+            }
+
+            [$kind, $ext] = $resolved;
+            $filename = 'chat_' . $kind . '_' . $userId . '_' . time() . '_' . bin2hex(random_bytes(4)) . '.' . $ext;
+            $destPath = $uploadRoot . '/' . $filename;
+            if (!@rename($partPath, $destPath)) {
+                if (!@copy($partPath, $destPath)) {
+                    @unlink($partPath);
+                    return $this->json(['error' => 'Could not finalize uploaded file.'], 500);
+                }
+                @unlink($partPath);
+            }
+
+            return $this->json([
+                'ok'              => true,
+                'complete'        => true,
+                'attachment_url'  => '/' . self::UPLOAD_DIR . '/' . $filename,
+                'attachment_type' => $kind,
+                'attachment_name' => $baseName,
+                'size'            => (int) filesize($destPath),
+            ]);
         }
 
-        return $this->json([
-            'ok'              => true,
-            'attachment_url'  => '/' . self::UPLOAD_DIR . '/' . $filename,
-            'attachment_type' => $kind,
-            'attachment_name' => basename((string) ($file['name'] ?? $filename)),
-        ]);
+        // ── Mode B: Single-request multipart `$_FILES['file']` ──
+        if (!empty($_FILES['file']) && ($_FILES['file']['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_OK) {
+            $file = $_FILES['file'];
+            $size = (int) ($file['size'] ?? 0);
+            $finfo = finfo_open(FILEINFO_MIME_TYPE);
+            $mime  = $finfo ? (string) finfo_file($finfo, $file['tmp_name']) : '';
+            if ($finfo) finfo_close($finfo);
+
+            $resolved = $this->resolveAttachmentType($mime, $clientExt, $size, $errMsg);
+            if ($resolved === null) {
+                return $this->json(['error' => $errMsg], 422);
+            }
+
+            [$kind, $ext] = $resolved;
+            $filename = 'chat_' . $kind . '_' . $userId . '_' . time() . '_' . bin2hex(random_bytes(4)) . '.' . $ext;
+            $destPath = $uploadRoot . '/' . $filename;
+            if (!move_uploaded_file($file['tmp_name'], $destPath)) {
+                return $this->json(['error' => 'Could not save attachment.'], 500);
+            }
+
+            return $this->json([
+                'ok'              => true,
+                'complete'        => true,
+                'attachment_url'  => '/' . self::UPLOAD_DIR . '/' . $filename,
+                'attachment_type' => $kind,
+                'attachment_name' => $baseName,
+                'size'            => $size,
+            ]);
+        }
+
+        return $this->json(['error' => 'No file uploaded (or file exceeded server size limit).'], 422);
+    }
+
+    /**
+     * @return array{0: string, 1: string}|null  [kind: 'image'|'video'|'audio'|'file', ext]
+     */
+    private function resolveAttachmentType(string $mime, string $clientExt, int $size, ?string &$errorMsg = null): ?array
+    {
+        $errorMsg = null;
+
+        if (isset(self::IMAGE_MIMES[$mime])) {
+            if ($size > self::MAX_IMAGE_SIZE) {
+                $errorMsg = 'Image exceeds 10 MB limit.';
+                return null;
+            }
+            return ['image', self::IMAGE_MIMES[$mime]];
+        }
+
+        if (isset(self::VIDEO_MIMES[$mime]) || (in_array($clientExt, ['mp4', 'webm', 'ogv', 'ogg', 'mov', 'avi', 'mkv'], true) && (str_starts_with($mime, 'video/') || $mime === 'application/octet-stream'))) {
+            if ($size > self::MAX_VIDEO_SIZE) {
+                $errorMsg = 'Video exceeds 50 MB limit.';
+                return null;
+            }
+            $ext = self::VIDEO_MIMES[$mime] ?? ($clientExt !== '' ? $clientExt : 'mp4');
+            return ['video', $ext];
+        }
+
+        if (isset(self::AUDIO_MIMES[$mime])) {
+            if ($size > self::MAX_AUDIO_SIZE) {
+                $errorMsg = 'Audio exceeds 15 MB limit.';
+                return null;
+            }
+            return ['audio', self::AUDIO_MIMES[$mime]];
+        }
+
+        if ($mime === 'application/pdf' || (in_array($clientExt, self::DOC_EXTS, true) && in_array($mime, self::DOC_MIMES, true))) {
+            if ($size > self::MAX_FILE_SIZE) {
+                $errorMsg = 'Document exceeds 15 MB limit.';
+                return null;
+            }
+            $ext = $mime === 'application/pdf' ? 'pdf' : $clientExt;
+            return ['file', $ext];
+        }
+
+        $errorMsg = 'Unsupported file type. Send photos, videos (MP4/WebM/MOV), audio, or documents (PDF, DOC, DOCX, TXT, XLS, PPT).';
+        return null;
     }
 
     public function setTyping(Request $request): Response
@@ -88,19 +260,32 @@ class MessageShareController extends Controller
         $userId   = (int) auth()->id();
         $scope    = strtolower(trim((string) ($request->post('scope') ?? $request->json('scope') ?? 'dm')));
         $targetId = (int) ($request->post('target_id') ?? $request->json('target_id') ?? 0);
+        $rawFlag  = $request->post('is_typing') ?? $request->json('is_typing');
+        $isTyping = $rawFlag === null ? true : filter_var($rawFlag, FILTER_VALIDATE_BOOLEAN);
 
         if (!in_array($scope, ['dm', 'group'], true) || $targetId <= 0) {
             return $this->json(['ok' => false], 422);
         }
+        // In DMs, a user cannot send a typing state to themselves
+        if ($scope === 'dm' && $targetId === $userId) {
+            return $this->json(['ok' => true, 'is_typing' => false]);
+        }
 
         try {
             $pdo = Database::getInstance()->getPdo();
+            if (!$isTyping) {
+                $pdo->prepare(
+                    "DELETE FROM typing_states WHERE user_id = :uid AND scope = :sc AND target_id = :tid"
+                )->execute([':uid' => $userId, ':sc' => $scope, ':tid' => $targetId]);
+                return $this->json(['ok' => true, 'is_typing' => false]);
+            }
+
             $pdo->prepare(
                 "INSERT INTO typing_states (user_id, scope, target_id, updated_at)
                  VALUES (:uid, :sc, :tid, NOW())
                  ON DUPLICATE KEY UPDATE updated_at = NOW()"
             )->execute([':uid' => $userId, ':sc' => $scope, ':tid' => $targetId]);
-            return $this->json(['ok' => true]);
+            return $this->json(['ok' => true, 'is_typing' => true]);
         } catch (\Throwable) {
             return $this->json(['ok' => false]);
         }

@@ -420,49 +420,180 @@
     box-shadow: var(--shadow-xs);
     transition: border-color var(--t-fast), box-shadow var(--t-fast);
   }
-  .ga-card:hover { border-color: var(--accent); box-shadow: var(--shadow-md); }
+  .ga-topbar-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .ga-past-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 9px 16px;
+    border-radius: 999px;
+    border: 1.5px solid var(--border);
+    background: var(--surface);
+    color: var(--text-1);
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    font-family: inherit;
+    transition: all var(--t-fast);
+  }
+  .ga-past-btn:hover {
+    border-color: var(--accent);
+    background: var(--accent-light);
+    color: var(--accent-dark);
+  }
+  [data-theme="dark"] .ga-past-btn:hover { color: #4ade80; }
+  .ga-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+    gap: 20px;
+  }
+  .ga-card {
+    background: var(--surface);
+    border: 1px solid var(--border-light);
+    border-radius: var(--r-2xl);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    box-shadow: var(--shadow-sm);
+    cursor: pointer;
+    transition: transform var(--t-fast), border-color var(--t-fast), box-shadow var(--t-fast);
+  }
+  .ga-card:hover {
+    transform: translateY(-3px);
+    border-color: var(--accent);
+    box-shadow: var(--shadow-lg);
+  }
   .ga-banner {
-    height: 124px;
-    background: linear-gradient(135deg, var(--accent-light), var(--surface-2));
+    aspect-ratio: 16 / 9;
+    background: linear-gradient(135deg, hsl(140, 56%, 24%) 0%, hsl(140, 62%, 37%) 100%);
     display: flex;
     align-items: center;
     justify-content: center;
     position: relative;
     overflow: hidden;
   }
-  .ga-banner img { width: 100%; height: 100%; object-fit: cover; display: block; }
-  .ga-banner-pill {
+  .ga-banner img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    transition: transform 0.32s ease;
+  }
+  .ga-card:hover .ga-banner img { transform: scale(1.04); }
+  .ga-banner-scrim {
     position: absolute;
-    top: 10px;
-    left: 10px;
-    padding: 4px 10px;
-    border-radius: var(--r-full);
-    font-size: 11px;
-    font-weight: 700;
-    text-transform: uppercase;
-    color: #fff;
+    inset: 0;
+    background: linear-gradient(180deg, rgba(15, 23, 42, 0.25) 0%, rgba(15, 23, 42, 0.05) 45%, rgba(15, 23, 42, 0.62) 100%);
+    pointer-events: none;
   }
-  .ga-banner-pill.active { background: var(--accent); }
-  .ga-banner-pill.ended { background: var(--text-3); }
-  .ga-body {
-    padding: 16px 18px;
+  .ga-banner-top {
+    position: absolute;
+    top: 12px;
+    left: 12px;
+    right: 12px;
     display: flex;
-    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
     gap: 8px;
-    flex: 1;
+    z-index: 2;
   }
-  .ga-prize {
-    font-size: 12.5px;
-    font-weight: 700;
-    color: var(--accent-dark);
+  .ga-banner-pill {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 5px;
+    padding: 4px 10px;
+    border-radius: var(--r-full);
+    font-size: 10.5px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #fff;
   }
-  [data-theme="dark"] .ga-prize { color: #4ade80; }
-  .ga-title { margin: 0; font-size: 16px; font-weight: 700; color: var(--text-1); line-height: 1.3; }
-  .ga-desc { margin: 0; font-size: 13px; color: var(--text-2); line-height: 1.5; }
-  .ga-meta { font-size: 12px; color: var(--text-3); display: flex; flex-direction: column; gap: 3px; }
+  .ga-banner-pill.active { background: var(--accent); box-shadow: 0 3px 10px hsla(140, 62%, 25%, 0.4); }
+  .ga-banner-pill.ended { background: rgba(15, 23, 42, 0.72); backdrop-filter: blur(6px); }
+  .ga-entrants-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 10px;
+    border-radius: var(--r-full);
+    background: rgba(15, 23, 42, 0.68);
+    backdrop-filter: blur(6px);
+    color: #fff;
+    font-size: 11px;
+    font-weight: 700;
+  }
+  .ga-banner-prize {
+    position: absolute;
+    bottom: 12px;
+    left: 12px;
+    right: 12px;
+    z-index: 2;
+    color: #fff;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 12.5px;
+    font-weight: 700;
+    text-shadow: 0 1px 6px rgba(0, 0, 0, 0.45);
+  }
+  .ga-banner-prize i { color: #fbbf24; }
+  .ga-body {
+    padding: 16px 18px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    flex: 1;
+  }
+  .ga-title {
+    margin: 0;
+    font-size: 16.5px;
+    font-weight: 800;
+    color: var(--text-1);
+    line-height: 1.28;
+    letter-spacing: -0.015em;
+  }
+  .ga-desc {
+    margin: 0;
+    font-size: 13px;
+    color: var(--text-2);
+    line-height: 1.5;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .ga-host-row {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 8px 10px;
+    border-radius: var(--r-md);
+    background: var(--surface-2);
+    border: 1px solid var(--border-light);
+    font-size: 12px;
+  }
+  .ga-host-avatar {
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, var(--accent), var(--accent-dark));
+    color: #fff;
+    font-size: 11px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    flex-shrink: 0;
+  }
+  .ga-host-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .ga-meta { font-size: 12px; color: var(--text-3); display: flex; flex-direction: column; gap: 4px; }
   .ga-winners-box {
     margin-top: 6px;
     padding: 10px 12px;
@@ -488,6 +619,79 @@
     align-items: center;
     justify-content: space-between;
     gap: 10px;
+  }
+  .ga-detail-link {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--accent-dark);
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+  [data-theme="dark"] .ga-detail-link { color: #4ade80; }
+
+  /* Giveaway Participants List (inside Detail Overlay) */
+  .ga-participant-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 8px;
+  }
+  .ga-participant-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: var(--r-md);
+    background: var(--surface-2);
+    border: 1px solid var(--border-light);
+  }
+  .ga-participant-row.is-winner {
+    background: var(--warning-light);
+    border-color: hsla(36, 90%, 50%, 0.35);
+  }
+  [data-theme="dark"] .ga-participant-row.is-winner {
+    background: rgba(245, 158, 11, 0.14);
+  }
+  .ga-participant-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+  .ga-pick-winner-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 13px;
+    border-radius: 999px;
+    border: none;
+    background: var(--accent);
+    color: #fff;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    font-family: inherit;
+    flex-shrink: 0;
+    transition: background var(--t-fast), transform var(--t-fast);
+  }
+  .ga-pick-winner-btn:hover:not(:disabled) {
+    background: var(--accent-dark);
+    transform: translateY(-1px);
+  }
+  .ga-pick-winner-btn:disabled { opacity: 0.55; cursor: wait; }
+  .ga-winner-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: #f59e0b;
+    color: #fff;
+    font-size: 11px;
+    font-weight: 800;
+    flex-shrink: 0;
   }
 
   /* Modal */
@@ -790,28 +994,51 @@
   <section class="store-pane<?= $activeTab === 'giveaways' ? ' active' : '' ?>" id="pane-giveaways">
     <div class="ga-topbar">
       <div>
-        <h2 style="margin:0 0 3px;font-size:18px;color:var(--text-1);">Neighborhood Giveaways</h2>
-        <p style="margin:0;font-size:13px;color:var(--text-3);">Join active giveaways, host your own prize draw, or browse past winners.</p>
+        <h2 style="margin:0 0 3px;font-size:19px;font-weight:800;color:var(--text-1);">Active Giveaways</h2>
+        <p style="margin:0;font-size:13px;color:var(--text-3);">Click any giveaway to view full details, participants, or pick a winner.</p>
       </div>
-      <button type="button" class="btn-primary" id="openHostGaBtn" style="display:inline-flex;align-items:center;gap:8px;padding:10px 18px;border-radius:999px;">
-        <i class="fa-solid fa-gift"></i> Host a Giveaway
-      </button>
+      <div class="ga-topbar-actions">
+        <button type="button" class="ga-past-btn" id="openPastGaBtn">
+          <i class="fa-solid fa-clock-rotate-left" style="color:var(--accent);"></i>
+          <span>Past Giveaways</span>
+          <span class="store-tab-count" id="pastGaBadge"><?= count($pastGiveaways) ?></span>
+        </button>
+        <button type="button" class="btn-primary" id="openHostGaBtn" style="display:inline-flex;align-items:center;gap:8px;padding:10px 18px;border-radius:999px;">
+          <i class="fa-solid fa-gift"></i> Host a Giveaway
+        </button>
+      </div>
     </div>
 
-    <div class="ga-section-title">
-      <i class="fa-solid fa-sparkles" style="color:var(--accent);"></i>
-      <span>Active Giveaways</span>
-      <span class="store-tab-count" id="activeGaBadge"><?= count($activeGiveaways) ?></span>
-    </div>
     <div class="ga-grid" id="activeGiveawaysGrid"></div>
-
-    <div class="ga-section-title" style="margin-top:30px;">
-      <i class="fa-solid fa-trophy" style="color:var(--warning);"></i>
-      <span>Past Giveaways &amp; Winners</span>
-      <span class="store-tab-count" id="pastGaBadge"><?= count($pastGiveaways) ?></span>
-    </div>
-    <div class="ga-grid" id="pastGiveawaysGrid"></div>
   </section>
+</div>
+
+<!-- Giveaway Details & Participants Overlay -->
+<div class="store-modal-bg" id="gaDetailModal" role="dialog" aria-modal="true" aria-labelledby="gaDetailTitle">
+  <div class="store-modal" style="max-width:620px;padding:0;overflow:hidden;">
+    <div style="display:flex;align-items:center;justify-content:space-between;padding:14px 20px;border-bottom:1px solid var(--border-light);">
+      <h3 id="gaDetailTitle" style="margin:0;font-size:15.5px;color:var(--text-1);display:flex;align-items:center;gap:8px;">
+        <i class="fa-solid fa-gift" style="color:var(--accent);"></i> Giveaway Details
+      </h3>
+      <button type="button" id="closeGaDetailBtn" style="width:30px;height:30px;border-radius:50%;border:1px solid var(--border);background:var(--surface-2);color:var(--text-1);cursor:pointer;"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <div id="gaDetailBody" style="padding:20px;max-height:78vh;overflow-y:auto;"></div>
+  </div>
+</div>
+
+<!-- Past Giveaways Overlay -->
+<div class="store-modal-bg" id="pastGaModal" role="dialog" aria-modal="true" aria-labelledby="pastGaModalTitle">
+  <div class="store-modal" style="max-width:920px;padding:0;overflow:hidden;">
+    <div style="display:flex;align-items:center;justify-content:space-between;padding:16px 22px;border-bottom:1px solid var(--border-light);">
+      <h3 id="pastGaModalTitle" style="margin:0;font-size:16.5px;color:var(--text-1);display:flex;align-items:center;gap:8px;">
+        <i class="fa-solid fa-trophy" style="color:#f59e0b;"></i> Past Giveaways &amp; Winners
+      </h3>
+      <button type="button" id="closePastGaBtn" style="width:30px;height:30px;border-radius:50%;border:1px solid var(--border);background:var(--surface-2);color:var(--text-1);cursor:pointer;"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <div style="padding:20px 22px;max-height:78vh;overflow-y:auto;">
+      <div class="ga-grid" id="pastGiveawaysGrid"></div>
+    </div>
+  </div>
 </div>
 
 <!-- Host a Giveaway Modal -->
@@ -1017,18 +1244,37 @@
       });
     });
 
-    // ── Giveaways Rendering & Actions ──────────────────────────────────
-    function renderGiveawayCard(g) {
+    // ── Giveaways Rendering, Details Overlay, Past Modal & Pick Winner ──
+    const gaDetailModal = document.getElementById("gaDetailModal");
+    const gaDetailBody  = document.getElementById("gaDetailBody");
+    const pastGaModal   = document.getElementById("pastGaModal");
+    let openDetailGaId  = null;
+
+    function findGiveawayById(id) {
+      const nid = Number(id);
+      return activeGiveaways.find(x => Number(x.id) === nid)
+        || pastGiveaways.find(x => Number(x.id) === nid)
+        || null;
+    }
+
+    function avatarHtml(person, size = 30) {
+      if (person.avatar) {
+        return `<span class="ga-host-avatar" style="width:${size}px;height:${size}px;"><img src="${esc(person.avatar)}" alt="${esc(person.name || '')}" /></span>`;
+      }
+      return `<span class="ga-host-avatar" style="width:${size}px;height:${size}px;">${esc(person.initials || '?')}</span>`;
+    }
+
+    function renderGiveawayCard(g, isPast = false) {
       const banner = g.image_url
-        ? `<img src="${esc(g.image_url)}" alt="${esc(g.title)}" />`
-        : `<i class="fa-solid fa-gift" style="font-size:2.4rem;color:var(--accent);opacity:0.7;"></i>`;
+        ? `<img src="${esc(g.image_url)}" alt="${esc(g.title)}" loading="lazy" />`
+        : `<i class="fa-solid fa-gift" style="font-size:2.9rem;color:rgba(255,255,255,0.34);"></i>`;
 
       const winnersHtml = (g.status === "ended" && Array.isArray(g.winners) && g.winners.length > 0)
         ? `<div class="ga-winners-box">
-            <div style="font-size:11.5px;font-weight:800;text-transform:uppercase;color:#b45309;"><i class="fa-solid fa-trophy" style="margin-right:4px;"></i> Winner${g.winners.length === 1 ? '' : 's'}</div>
+            <div style="font-size:11px;font-weight:800;text-transform:uppercase;color:#b45309;"><i class="fa-solid fa-trophy" style="margin-right:4px;"></i> Winner${g.winners.length === 1 ? '' : 's'}</div>
             ${g.winners.map(w => `
               <div class="ga-winner-row">
-                <span style="width:24px;height:24px;border-radius:50%;background:var(--accent);color:#fff;font-size:10px;display:inline-flex;align-items:center;justify-content:center;">${esc(w.initials)}</span>
+                ${avatarHtml(w, 24)}
                 <span>${esc(w.name)}</span>
                 ${w.handle ? `<span style="font-size:11.5px;color:var(--text-3);font-weight:500;">${esc(w.handle)}</span>` : ''}
               </div>
@@ -1036,60 +1282,164 @@
           </div>`
         : '';
 
-      let footerAction = '';
+      let actionHtml = '';
       if (g.status === "active") {
         if (g.is_host) {
-          footerAction = `<button type="button" class="btn-primary js-draw-ga" data-id="${g.id}" style="padding:7px 14px;border-radius:999px;font-size:12.5px;">
-            <i class="fa-solid fa-dice"></i> Draw Winner${g.max_winners > 1 ? 's' : ''}
-          </button>`;
+          actionHtml = `<span class="ga-detail-link">Manage &amp; pick winner <i class="fa-solid fa-arrow-right"></i></span>`;
         } else {
-          footerAction = `<button type="button" class="${g.has_joined ? 'btn-secondary' : 'btn-primary'} js-join-ga" data-id="${g.id}" style="padding:7px 15px;border-radius:999px;font-size:12.5px;">
-            <i class="fa-solid ${g.has_joined ? 'fa-check' : 'fa-gift'}"></i> ${g.has_joined ? 'Joined' : 'Join Giveaway'}
+          actionHtml = `<button type="button" class="${g.has_joined ? 'btn-secondary' : 'btn-primary'} js-join-ga" data-id="${g.id}" style="padding:6px 14px;border-radius:999px;font-size:12px;">
+            <i class="fa-solid ${g.has_joined ? 'fa-check' : 'fa-gift'}"></i> ${g.has_joined ? 'Joined' : 'Join'}
           </button>`;
         }
       } else {
-        footerAction = `<span style="font-size:12px;color:var(--text-3);font-weight:600;">Ended ${esc(g.ended_label || '')}</span>`;
+        actionHtml = `<span style="font-size:11.5px;color:var(--text-3);font-weight:600;">Ended ${esc(g.ended_label || '')}</span>`;
       }
 
       return `
-        <article class="ga-card">
+        <article class="ga-card js-open-ga-detail" data-id="${g.id}" tabindex="0" role="button" aria-label="View ${esc(g.title)} details">
           <div class="ga-banner">
             ${banner}
-            <span class="ga-banner-pill ${esc(g.status)}">${g.status === 'active' ? 'Active' : 'Ended'}</span>
+            <div class="ga-banner-scrim"></div>
+            <div class="ga-banner-top">
+              <span class="ga-banner-pill ${esc(g.status)}">${g.status === 'active' ? 'Live' : 'Ended'}</span>
+              <span class="ga-entrants-chip"><i class="fa-solid fa-users"></i> ${g.entries_count}</span>
+            </div>
+            <div class="ga-banner-prize">
+              <i class="fa-solid fa-trophy"></i>
+              <span>${esc(g.prize_name)}</span>
+            </div>
           </div>
           <div class="ga-body">
-            <span class="ga-prize"><i class="fa-solid fa-trophy"></i> Prize: ${esc(g.prize_name)}</span>
             <h3 class="ga-title">${esc(g.title)}</h3>
             <p class="ga-desc">${esc(g.description)}</p>
-            <div class="ga-meta">
-              <span><i class="fa-solid fa-user" style="color:var(--accent);width:15px;"></i> Hosted by <strong>${esc(g.host_name)}</strong> ${g.host_verified ? '<i class="fa-solid fa-circle-check" style="color:#0ea5e9;"></i>' : ''}</span>
-              <span><i class="fa-solid fa-location-dot" style="color:var(--accent);width:15px;"></i> ${esc(g.location)}</span>
-              <span><i class="fa-regular fa-clock" style="width:15px;"></i> ${g.status === 'active' ? esc(g.ends_label) : ('Completed ' + esc(g.ended_label))}</span>
+            <div class="ga-host-row">
+              ${avatarHtml({ name: g.host_name, initials: g.host_initials, avatar: g.host_avatar }, 30)}
+              <div style="min-width:0;flex:1;">
+                <div style="font-weight:700;color:var(--text-1);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                  ${esc(g.host_name)} ${g.host_verified ? '<i class="fa-solid fa-circle-check" style="color:#0ea5e9;font-size:11px;"></i>' : ''}
+                </div>
+                <div style="font-size:11px;color:var(--text-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                  <i class="fa-solid fa-location-dot" style="color:var(--accent);"></i> ${esc(g.location)}
+                </div>
+              </div>
             </div>
             ${winnersHtml}
             <div class="ga-footer">
-              <span style="font-size:12.5px;font-weight:700;color:var(--text-2);"><i class="fa-solid fa-users" style="color:var(--accent);margin-right:4px;"></i>${g.entries_count} entrant${g.entries_count === 1 ? '' : 's'}</span>
-              ${footerAction}
+              <span style="font-size:11.5px;color:var(--text-3);font-weight:600;"><i class="fa-regular fa-clock"></i> ${g.status === 'active' ? esc(g.ends_label) : ('Completed ' + esc(g.ended_label))}</span>
+              ${actionHtml}
             </div>
           </div>
         </article>
       `;
     }
 
+    function renderGiveawayDetailModal(g) {
+      if (!g || !gaDetailBody) return;
+      const participants = Array.isArray(g.participants) ? g.participants : [];
+      const banner = g.image_url
+        ? `<img src="${esc(g.image_url)}" alt="${esc(g.title)}" style="width:100%;max-height:230px;object-fit:cover;border-radius:14px;" />`
+        : `<div style="height:140px;border-radius:14px;background:linear-gradient(135deg, hsl(140,56%,24%), hsl(140,62%,37%));display:flex;align-items:center;justify-content:center;color:rgba(255,255,255,0.45);"><i class="fa-solid fa-gift" style="font-size:3rem;"></i></div>`;
+
+      const participantsHtml = participants.length === 0
+        ? `<div style="padding:18px;text-align:center;border:1.5px dashed var(--border);border-radius:12px;color:var(--text-3);font-size:13px;">No participants have joined yet. Share this giveaway with neighbors!</div>`
+        : `<div class="ga-participant-list">${participants.map(p => `
+            <div class="ga-participant-row${p.is_winner ? ' is-winner' : ''}">
+              <div class="ga-participant-left">
+                ${avatarHtml(p, 36)}
+                <div style="min-width:0;">
+                  <div style="font-weight:700;color:var(--text-1);font-size:13.5px;display:flex;align-items:center;gap:5px;">
+                    <a href="/people/${p.id}" style="color:inherit;text-decoration:none;">${esc(p.name)}</a>
+                    ${p.is_verified ? '<i class="fa-solid fa-circle-check" style="color:#0ea5e9;font-size:11px;"></i>' : ''}
+                  </div>
+                  <div style="font-size:11.5px;color:var(--text-3);">${p.handle ? esc(p.handle) + ' &bull; ' : ''}Joined ${esc(p.joined_at || '')}</div>
+                </div>
+              </div>
+              ${p.is_winner
+                ? `<span class="ga-winner-badge"><i class="fa-solid fa-trophy"></i> Winner</span>`
+                : (g.is_host && g.status === "active"
+                    ? `<button type="button" class="ga-pick-winner-btn js-pick-winner" data-ga-id="${g.id}" data-winner-id="${p.id}" data-winner-name="${esc(p.name)}" data-location="${esc(g.location)}">
+                        <i class="fa-solid fa-trophy"></i> Winner
+                      </button>`
+                    : '')}
+            </div>
+          `).join("")}</div>`;
+
+      let topActions = '';
+      if (g.status === "active" && !g.is_host) {
+        topActions = `<button type="button" class="${g.has_joined ? 'btn-secondary' : 'btn-primary'} js-join-ga" data-id="${g.id}" style="padding:9px 18px;border-radius:999px;font-size:13px;">
+          <i class="fa-solid ${g.has_joined ? 'fa-check' : 'fa-gift'}"></i> ${g.has_joined ? 'Joined (Click to Leave)' : 'Join This Giveaway'}
+        </button>`;
+      }
+
+      gaDetailBody.innerHTML = `
+        <div style="display:flex;flex-direction:column;gap:14px;">
+          ${banner}
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+            <span class="ga-banner-pill ${esc(g.status)}">${g.status === 'active' ? 'Active Giveaway' : 'Ended'}</span>
+            <span style="font-size:12px;color:var(--text-3);font-weight:600;">${esc(g.category)}</span>
+          </div>
+          <div>
+            <div style="font-size:12.5px;font-weight:700;color:var(--accent-dark);margin-bottom:4px;"><i class="fa-solid fa-trophy" style="color:#f59e0b;margin-right:5px;"></i>Prize: ${esc(g.prize_name)}</div>
+            <h2 style="margin:0;font-size:1.35rem;font-weight:800;color:var(--text-1);line-height:1.25;">${esc(g.title)}</h2>
+          </div>
+          <p style="margin:0;font-size:13.5px;color:var(--text-2);line-height:1.65;white-space:pre-line;">${esc(g.description)}</p>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;">
+            <div style="padding:10px 12px;border-radius:10px;background:var(--surface-2);border:1px solid var(--border-light);font-size:12.5px;">
+              <div style="color:var(--text-3);font-size:11px;font-weight:700;text-transform:uppercase;">Host</div>
+              <div style="font-weight:700;color:var(--text-1);margin-top:2px;">${esc(g.host_name)}</div>
+            </div>
+            <div style="padding:10px 12px;border-radius:10px;background:var(--surface-2);border:1px solid var(--border-light);font-size:12.5px;">
+              <div style="color:var(--text-3);font-size:11px;font-weight:700;text-transform:uppercase;">Pickup Location</div>
+              <div style="font-weight:700;color:var(--text-1);margin-top:2px;"><i class="fa-solid fa-location-dot" style="color:var(--accent);margin-right:4px;"></i>${esc(g.location)}</div>
+            </div>
+            <div style="padding:10px 12px;border-radius:10px;background:var(--surface-2);border:1px solid var(--border-light);font-size:12.5px;">
+              <div style="color:var(--text-3);font-size:11px;font-weight:700;text-transform:uppercase;">${g.status === 'active' ? 'Ends' : 'Ended'}</div>
+              <div style="font-weight:700;color:var(--text-1);margin-top:2px;">${esc(g.status === 'active' ? g.ends_label : g.ended_label)}</div>
+            </div>
+          </div>
+          ${topActions ? `<div>${topActions}</div>` : ''}
+          <div style="padding-top:12px;border-top:1px solid var(--border-light);">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+              <h4 style="margin:0;font-size:14.5px;color:var(--text-1);"><i class="fa-solid fa-users" style="color:var(--accent);margin-right:6px;"></i>Participants (${participants.length})</h4>
+              ${g.is_host && g.status === "active" && participants.length > 0 ? `<span style="font-size:11.5px;color:var(--text-3);">Click <strong>Winner</strong> next to a participant to end the giveaway &amp; notify them</span>` : ''}
+            </div>
+            ${participantsHtml}
+          </div>
+        </div>
+      `;
+    }
+
+    function openGiveawayDetail(gaId) {
+      const g = findGiveawayById(gaId);
+      if (!g) return;
+      openDetailGaId = Number(g.id);
+      renderGiveawayDetailModal(g);
+      gaDetailModal.classList.add("open");
+    }
+
+    function closeGiveawayDetail() {
+      openDetailGaId = null;
+      gaDetailModal.classList.remove("open");
+    }
+
     function renderGiveaways() {
       const activeEl = document.getElementById("activeGiveawaysGrid");
       const pastEl   = document.getElementById("pastGiveawaysGrid");
-      document.getElementById("activeGaBadge").textContent = activeGiveaways.length;
       document.getElementById("pastGaBadge").textContent = pastGiveaways.length;
       document.getElementById("tabGaCount").textContent = activeGiveaways.length;
 
       activeEl.innerHTML = activeGiveaways.length
-        ? activeGiveaways.map(renderGiveawayCard).join("")
-        : `<div class="store-empty-box" style="padding:2rem;"><i class="fa-solid fa-gift" style="font-size:1.8rem;color:var(--accent);opacity:0.65;margin-bottom:6px;display:block;"></i><p style="margin:0;">No active giveaways right now. Host the first one!</p></div>`;
+        ? activeGiveaways.map(g => renderGiveawayCard(g, false)).join("")
+        : `<div class="store-empty-box" style="padding:2.5rem;"><i class="fa-solid fa-gift" style="font-size:2.1rem;color:var(--accent);opacity:0.65;margin-bottom:8px;display:block;"></i><strong style="color:var(--text-1);display:block;margin-bottom:4px;">No active giveaways right now</strong><p style="margin:0;font-size:13px;">Host a giveaway for your neighborhood or check <strong>Past Giveaways</strong> for recent winners.</p></div>`;
 
       pastEl.innerHTML = pastGiveaways.length
-        ? pastGiveaways.map(renderGiveawayCard).join("")
-        : `<div class="store-empty-box" style="padding:2rem;"><p style="margin:0;">No past giveaways yet.</p></div>`;
+        ? pastGiveaways.map(g => renderGiveawayCard(g, true)).join("")
+        : `<div class="store-empty-box" style="padding:2.2rem;"><i class="fa-solid fa-trophy" style="font-size:1.8rem;color:#f59e0b;opacity:0.65;margin-bottom:8px;display:block;"></i><p style="margin:0;">No past giveaways yet.</p></div>`;
+
+      if (openDetailGaId !== null && gaDetailModal.classList.contains("open")) {
+        const current = findGiveawayById(openDetailGaId);
+        if (current) renderGiveawayDetailModal(current);
+      }
     }
 
     const gaModal = document.getElementById("hostGaModal");
@@ -1099,6 +1449,23 @@
     document.getElementById("closeHostGaBtn")?.addEventListener("click", () => gaModal.classList.remove("open"));
     document.getElementById("cancelHostGaBtn")?.addEventListener("click", () => gaModal.classList.remove("open"));
     gaModal?.addEventListener("click", (e) => { if (e.target === gaModal) gaModal.classList.remove("open"); });
+
+    document.getElementById("openPastGaBtn")?.addEventListener("click", () => {
+      renderGiveaways();
+      pastGaModal.classList.add("open");
+    });
+    document.getElementById("closePastGaBtn")?.addEventListener("click", () => pastGaModal.classList.remove("open"));
+    pastGaModal?.addEventListener("click", (e) => { if (e.target === pastGaModal) pastGaModal.classList.remove("open"); });
+
+    document.getElementById("closeGaDetailBtn")?.addEventListener("click", closeGiveawayDetail);
+    gaDetailModal?.addEventListener("click", (e) => { if (e.target === gaDetailModal) closeGiveawayDetail(); });
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key !== "Escape") return;
+      if (gaDetailModal.classList.contains("open")) closeGiveawayDetail();
+      else if (pastGaModal.classList.contains("open")) pastGaModal.classList.remove("open");
+      else if (gaModal.classList.contains("open")) gaModal.classList.remove("open");
+    });
 
     gaForm?.addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -1130,9 +1497,42 @@
       }
     });
 
-    document.getElementById("pane-giveaways")?.addEventListener("click", async (e) => {
+    document.addEventListener("click", async (e) => {
+      // 1. Pick specific winner (inside Giveaway Detail overlay)
+      const pickBtn = e.target.closest(".js-pick-winner");
+      if (pickBtn) {
+        e.stopPropagation();
+        const gaId = pickBtn.dataset.gaId;
+        const winnerId = Number(pickBtn.dataset.winnerId);
+        const winnerName = pickBtn.dataset.winnerName || "this participant";
+        const loc = pickBtn.dataset.location || "the pickup location";
+        if (!confirm(`Pick ${winnerName} as the winner? This will end the giveaway and notify them to collect their prize at ${loc}.`)) return;
+
+        pickBtn.disabled = true;
+        const res = await fetch(`/api/store/giveaways/${gaId}/winner`, {
+          method: "POST", credentials: "same-origin",
+          headers: { "Content-Type": "application/json", "X-CSRF-TOKEN": csrf },
+          body: JSON.stringify({ _csrf_token: csrf, winner_id: winnerId })
+        });
+        const data = await res.json();
+        if (res.ok && data.ok) {
+          activeGiveaways = data.active || [];
+          pastGiveaways = data.past || [];
+          renderGiveaways();
+          toast(data.message || "Winner selected & notified!");
+          // Update notification badges if polling helper exists
+          if (window.VicinityNotifications) window.VicinityNotifications.refresh();
+        } else {
+          toast(data.error || "Could not select winner.", true);
+          pickBtn.disabled = false;
+        }
+        return;
+      }
+
+      // 2. Join / Leave giveaway
       const joinBtn = e.target.closest(".js-join-ga");
       if (joinBtn) {
+        e.stopPropagation();
         joinBtn.disabled = true;
         const res = await fetch(`/api/store/giveaways/${joinBtn.dataset.id}/join`, {
           method: "POST", credentials: "same-origin",
@@ -1152,29 +1552,20 @@
         return;
       }
 
-      const drawBtn = e.target.closest(".js-draw-ga");
-      if (drawBtn) {
-        if (!confirm("Draw random winner(s) now and end this giveaway?")) return;
-        drawBtn.disabled = true;
-        const res = await fetch(`/api/store/giveaways/${drawBtn.dataset.id}/draw`, {
-          method: "POST", credentials: "same-origin",
-          headers: { "Content-Type": "application/json", "X-CSRF-TOKEN": csrf },
-          body: JSON.stringify({ _csrf_token: csrf })
-        });
-        const data = await res.json();
-        if (res.ok && data.ok) {
-          activeGiveaways = data.active || [];
-          pastGiveaways = data.past || [];
-          renderGiveaways();
-          toast(data.message || "Winner(s) selected!");
-        } else {
-          toast(data.error || "Could not draw winners.", true);
-          drawBtn.disabled = false;
-        }
+      // 3. Open giveaway details overlay when clicking any giveaway card
+      const card = e.target.closest(".js-open-ga-detail");
+      if (card) {
+        openGiveawayDetail(Number(card.dataset.id));
       }
     });
 
     renderGiveaways();
+
+    // If opened via a winner notification (?tab=giveaways&past=1), open Past Giveaways modal automatically
+    const qs = new URLSearchParams(window.location.search);
+    if (qs.get("past") === "1") {
+      pastGaModal.classList.add("open");
+    }
   });
 </script>
 <?php $this->endSection(); ?>

@@ -507,17 +507,19 @@ class NotificationService
     {
         $cat = strtolower(trim($category));
         $aliases = [
-            'post'     => 'posts',
-            'posts'    => 'posts',
-            'event'    => 'events',
-            'events'   => 'events',
-            'group'    => 'groups',
-            'groups'   => 'groups',
-            'business' => 'businesses',
+            'post'       => 'posts',
+            'posts'      => 'posts',
+            'event'      => 'events',
+            'events'     => 'events',
+            'group'      => 'groups',
+            'groups'     => 'groups',
+            'business'   => 'businesses',
             'businesses' => 'businesses',
-            'security' => 'security',
-            'system'   => 'system',
-            'general'  => 'system',
+            'giveaway'   => 'giveaways',
+            'giveaways'  => 'giveaways',
+            'security'   => 'security',
+            'system'     => 'system',
+            'general'    => 'system',
         ];
         return $aliases[$cat] ?? 'system';
     }
@@ -525,6 +527,9 @@ class NotificationService
     private static function inferCategoryFromType(string $type): string
     {
         $t = strtolower($type);
+        if (str_contains($t, 'giveaway')) {
+            return 'giveaways';
+        }
         if (str_contains($t, 'post') || str_contains($t, 'comment') || str_contains($t, 'like')) {
             return 'posts';
         }
@@ -550,6 +555,7 @@ class NotificationService
             'events'     => 'fa-solid fa-calendar-days',
             'groups'     => 'fa-solid fa-users',
             'businesses' => 'fa-solid fa-store',
+            'giveaways'  => 'fa-solid fa-trophy',
             'security'   => 'fa-solid fa-shield-halved',
             default      => 'fa-solid fa-bullhorn',
         };
@@ -562,6 +568,7 @@ class NotificationService
             'events'     => '#e07a5f',
             'groups'     => '#2b7a78',
             'businesses' => '#6d597a',
+            'giveaways'  => '#f59e0b',
             'security'   => '#c0392b',
             default      => '#16a34a',
         };
@@ -574,6 +581,7 @@ class NotificationService
             'events'     => '/events',
             'groups'     => '/community',
             'businesses' => '/businesses',
+            'giveaways'  => '/store?tab=giveaways&past=1',
             'security'   => '/settings#account',
             default      => '/notifications',
         };

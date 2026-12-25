@@ -74,6 +74,9 @@
             <button type="button" class="filter-btn" data-filter="businesses">
               Businesses <span class="filter-count" data-filter-count="businesses">0</span>
             </button>
+            <button type="button" class="filter-btn" data-filter="giveaways">
+              Giveaways <span class="filter-count" data-filter-count="giveaways">0</span>
+            </button>
             <button type="button" class="filter-btn" data-filter="security">
               Security <span class="filter-count" data-filter-count="security">0</span>
             </button>
@@ -125,6 +128,7 @@
       events: "Event",
       groups: "Group",
       businesses: "Business",
+      giveaways: "Giveaway",
       security: "Security",
       system: "System"
     };
@@ -139,7 +143,7 @@
     if (allCountEl) allCountEl.textContent = notificationsData.length;
     if (unreadCountEl) unreadCountEl.textContent = unreadCount;
 
-    const categories = ["posts", "events", "groups", "businesses", "security", "system"];
+    const categories = ["posts", "events", "groups", "businesses", "giveaways", "security", "system"];
     categories.forEach((cat) => {
       const catEl = document.querySelector(`[data-filter-count="${cat}"]`);
       if (catEl) {
