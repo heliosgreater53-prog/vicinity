@@ -8,6 +8,7 @@ use App\Models\Community;
 use App\Models\Post;
 use App\Models\User;
 use App\Services\NotificationService;
+use App\Services\PollService;
 use Core\Controller;
 use Core\Database;
 use Core\Request;
@@ -373,6 +374,41 @@ class PostController extends Controller
                 'community_id'   => $communityId,
             ]);
 
+            // Optional Poll attached to this post
+            $pollEnabled  = $request->post('poll_enabled');
+            $pollQuestion = trim((string) ($request->post('poll_question') ?? ''));
+            $rawOptions   = $request->post('poll_options');
+            $pollOptions  = [];
+            if (is_array($rawOptions)) {
+                foreach ($rawOptions as $opt) {
+                    $clean = trim((string) $opt);
+                    if ($clean !== '') {
+                        $pollOptions[] = mb_substr($clean, 0, 160);
+                    }
+                }
+            }
+            if ($pollEnabled && count($pollOptions) >= 2) {
+                $questionText = $pollQuestion !== '' ? mb_substr($pollQuestion, 0, 255) : ($title !== '' ? $title : 'Community Poll');
+                $allowMulti   = $request->post('poll_multiple') ? 1 : 0;
+                $durationHrs  = (int) ($request->post('poll_duration_hours') ?? 0);
+                $endsAt       = $durationHrs > 0 ? date('Y-m-d H:i:s', time() + $durationHrs * 3600) : null;
+
+                $pdo = Database::getInstance()->getPdo();
+                $pStmt = $pdo->prepare(
+                    "INSERT INTO post_polls (post_id, question, allows_multiple, ends_at, created_at)
+                     VALUES (:pid, :q, :m, :e, NOW())"
+                );
+                $pStmt->execute([':pid' => (int) $post->id, ':q' => $questionText, ':m' => $allowMulti, ':e' => $endsAt]);
+                $pollId = (int) $pdo->lastInsertId();
+
+                $oStmt = $pdo->prepare(
+                    "INSERT INTO post_poll_options (poll_id, label, votes_count, sort_order) VALUES (:poll_id, :label, 0, :ord)"
+                );
+                foreach (array_slice($pollOptions, 0, 6) as $idx => $lbl) {
+                    $oStmt->execute([':poll_id' => $pollId, ':label' => $lbl, ':ord' => $idx]);
+                }
+            }
+
             // Notify members / neighbors ONLY if notifyMembers setting is enabled
             if ($notifyMembers === 1) {
                 $actor       = auth()->user();
@@ -460,26 +496,34 @@ class PostController extends Controller
             ]);
 
             $cStmt = $pdo->prepare(
-                "SELECT pc.id, pc.user_id, pc.content, pc.created_at,
-                        u.name AS author_name
+                "SELECT pc.id, pc.user_id, pc.parent_id, pc.content, pc.likes_count, pc.created_at, pc.updated_at,
+                        u.name AS author_name, u.is_verified AS author_verified,
+                        (pcl.id IS NOT NULL) AS is_liked
                    FROM post_comments pc
                    LEFT JOIN users u ON u.id = pc.user_id
+                   LEFT JOIN post_comment_likes pcl ON pcl.comment_id = pc.id AND pcl.user_id = :luid
                   WHERE pc.post_id = :pid
                   ORDER BY pc.id ASC"
             );
-            $cStmt->execute([':pid' => $postId]);
+            $cStmt->execute([':luid' => $userId, ':pid' => $postId]);
             $commentRows = $cStmt->fetchAll(\PDO::FETCH_ASSOC);
 
-            $comments = array_map(function (array $c): array {
+            $comments = array_map(function (array $c) use ($userId): array {
                 $name = $c['author_name'] ?: 'Community Member';
                 return [
-                    'id'          => (int) $c['id'],
-                    'user_id'     => (int) $c['user_id'],
-                    'author_name' => $name,
-                    'initials'    => strtoupper(substr($name, 0, 2)),
-                    'content'     => $c['content'],
-                    'created_at'  => $c['created_at'],
-                    'time_ago'    => $this->timeAgo((string) $c['created_at']),
+                    'id'              => (int) $c['id'],
+                    'user_id'         => (int) $c['user_id'],
+                    'parent_id'       => $c['parent_id'] !== null ? (int) $c['parent_id'] : null,
+                    'author_name'     => $name,
+                    'author_verified' => (bool) ($c['author_verified'] ?? false),
+                    'initials'        => strtoupper(substr($name, 0, 2)),
+                    'content'         => $c['content'],
+                    'likes_count'     => (int) ($c['likes_count'] ?? 0),
+                    'is_liked'        => (bool) ($c['is_liked'] ?? false),
+                    'is_mine'         => (int) $c['user_id'] === $userId,
+                    'is_edited'       => !empty($c['updated_at']),
+                    'created_at'      => $c['created_at'],
+                    'time_ago'        => $this->timeAgo((string) $c['created_at']),
                 ];
             }, $commentRows);
 
@@ -525,9 +569,11 @@ class PostController extends Controller
             return $this->json(['error' => 'Unauthorized'], 401);
         }
 
-        $postId  = (int) $id;
-        $userId  = (int) auth()->id();
-        $content = trim((string) ($request->post('content') ?? $request->json('content') ?? ''));
+        $postId   = (int) $id;
+        $userId   = (int) auth()->id();
+        $content  = trim((string) ($request->post('content') ?? $request->json('content') ?? ''));
+        $parentId = (int) ($request->post('parent_id') ?? $request->json('parent_id') ?? 0);
+        $parentId = $parentId > 0 ? $parentId : null;
 
         if ($content === '') {
             return $this->json(['error' => 'Comment cannot be empty.'], 422);
@@ -549,12 +595,26 @@ class PostController extends Controller
                 return $this->json(['error' => 'Comments are disabled for this post.'], 403);
             }
 
+            $parentOwnerId = 0;
+            if ($parentId !== null) {
+                $pChk = $pdo->prepare("SELECT id, user_id FROM post_comments WHERE id = :cid AND post_id = :pid LIMIT 1");
+                $pChk->execute([':cid' => $parentId, ':pid' => $postId]);
+                $pRow = $pChk->fetch(\PDO::FETCH_ASSOC);
+                if (!$pRow) {
+                    $parentId = null;
+                } else {
+                    $parentOwnerId = (int) $pRow['user_id'];
+                }
+            }
+
             $createdAt = now();
             $newId = (int) $db->table('post_comments')->insert([
-                'post_id'    => $postId,
-                'user_id'    => $userId,
-                'content'    => $content,
-                'created_at' => $createdAt,
+                'post_id'     => $postId,
+                'user_id'     => $userId,
+                'parent_id'   => $parentId,
+                'content'     => $content,
+                'likes_count' => 0,
+                'created_at'  => $createdAt,
             ]);
 
             $cntStmt = $pdo->prepare("SELECT COUNT(*) FROM post_comments WHERE post_id = :pid");
@@ -565,15 +625,30 @@ class PostController extends Controller
                 ->where('id', $postId)
                 ->update(['comments_count' => $commentsCount]);
 
-            $userRow = $db->table('users')->select('name')->find($userId);
+            $userRow = $db->table('users')->select('name', 'is_verified')->find($userId);
             $name    = $userRow['name'] ?? 'Community Member';
 
-            $postOwnerId = (int) ($postRow['user_id'] ?? 0);
-            if ($postOwnerId > 0 && $postOwnerId !== $userId) {
+            $postLink = (($postRow['feed'] ?? 'main') === 'group' && !empty($postRow['community_id']))
+                ? '/community?group=' . (int) $postRow['community_id'] . '&post=' . $postId
+                : '/home?post=' . $postId;
+
+            if ($parentOwnerId > 0 && $parentOwnerId !== $userId) {
                 $cSnippet = mb_strlen($content) > 90 ? mb_substr($content, 0, 87) . '...' : $content;
-                $postLink = (($postRow['feed'] ?? 'main') === 'group' && !empty($postRow['community_id']))
-                    ? '/community?group=' . (int) $postRow['community_id'] . '&post=' . $postId
-                    : '/home?post=' . $postId;
+                NotificationService::notifyUser($parentOwnerId, [
+                    'title'      => "{$name} replied to your comment",
+                    'message'    => "\"{$cSnippet}\"",
+                    'type'       => 'comment_reply',
+                    'category'   => 'posts',
+                    'icon'       => 'fa-solid fa-reply',
+                    'icon_color' => '#26a65b',
+                    'actor_id'   => $userId,
+                    'link'       => $postLink,
+                ]);
+            }
+
+            $postOwnerId = (int) ($postRow['user_id'] ?? 0);
+            if ($postOwnerId > 0 && $postOwnerId !== $userId && $postOwnerId !== $parentOwnerId) {
+                $cSnippet = mb_strlen($content) > 90 ? mb_substr($content, 0, 87) . '...' : $content;
 
                 NotificationService::notifyUser($postOwnerId, [
                     'title'      => "{$name} commented on your post",
@@ -591,17 +666,173 @@ class PostController extends Controller
                 'ok'             => true,
                 'comments_count' => $commentsCount,
                 'comment'        => [
-                    'id'          => $newId,
-                    'user_id'     => $userId,
-                    'author_name' => $name,
-                    'initials'    => strtoupper(substr($name, 0, 2)),
-                    'content'     => $content,
-                    'created_at'  => $createdAt,
-                    'time_ago'    => 'Just now',
+                    'id'              => $newId,
+                    'user_id'         => $userId,
+                    'parent_id'       => $parentId,
+                    'author_name'     => $name,
+                    'author_verified' => (bool) ($userRow['is_verified'] ?? false),
+                    'initials'        => strtoupper(substr($name, 0, 2)),
+                    'content'         => $content,
+                    'likes_count'     => 0,
+                    'is_liked'        => false,
+                    'is_mine'         => true,
+                    'is_edited'       => false,
+                    'created_at'      => $createdAt,
+                    'time_ago'        => 'Just now',
                 ],
             ], 201);
         } catch (\Throwable) {
             return $this->json(['error' => 'Could not post comment.'], 500);
+        }
+    }
+
+    // ── POST /api/polls/:id/vote ──────────────────────────────────────────────
+
+    public function votePoll(Request $request, string|int $id): Response
+    {
+        if (!auth()->check()) {
+            return $this->json(['error' => 'Unauthorized'], 401);
+        }
+
+        $pollId   = (int) $id;
+        $userId   = (int) auth()->id();
+        $optionId = (int) ($request->post('option_id') ?? $request->json('option_id') ?? 0);
+
+        if ($optionId <= 0) {
+            return $this->json(['error' => 'Please choose an option.'], 422);
+        }
+
+        try {
+            $pdo = Database::getInstance()->getPdo();
+            $pStmt = $pdo->prepare("SELECT * FROM post_polls WHERE id = :id LIMIT 1");
+            $pStmt->execute([':id' => $pollId]);
+            $poll = $pStmt->fetch(\PDO::FETCH_ASSOC);
+            if (!$poll) {
+                return $this->json(['error' => 'Poll not found.'], 404);
+            }
+            if (!empty($poll['ends_at']) && strtotime((string) $poll['ends_at']) <= time()) {
+                return $this->json(['error' => 'This poll has ended.'], 422);
+            }
+
+            $oStmt = $pdo->prepare("SELECT id FROM post_poll_options WHERE id = :oid AND poll_id = :pid LIMIT 1");
+            $oStmt->execute([':oid' => $optionId, ':pid' => $pollId]);
+            if (!$oStmt->fetchColumn()) {
+                return $this->json(['error' => 'Invalid poll option.'], 422);
+            }
+
+            $allowMultiple = (bool) ($poll['allows_multiple'] ?? false);
+            $chk = $pdo->prepare(
+                "SELECT id FROM post_poll_votes WHERE poll_id = :pid AND option_id = :oid AND user_id = :uid LIMIT 1"
+            );
+            $chk->execute([':pid' => $pollId, ':oid' => $optionId, ':uid' => $userId]);
+            $existingVote = $chk->fetchColumn();
+
+            if ($existingVote) {
+                $pdo->prepare("DELETE FROM post_poll_votes WHERE id = :id")->execute([':id' => (int) $existingVote]);
+            } else {
+                if (!$allowMultiple) {
+                    $pdo->prepare("DELETE FROM post_poll_votes WHERE poll_id = :pid AND user_id = :uid")
+                        ->execute([':pid' => $pollId, ':uid' => $userId]);
+                }
+                $pdo->prepare(
+                    "INSERT IGNORE INTO post_poll_votes (poll_id, option_id, user_id, created_at) VALUES (:pid, :oid, :uid, NOW())"
+                )->execute([':pid' => $pollId, ':oid' => $optionId, ':uid' => $userId]);
+            }
+
+            // Recalculate votes_count for all options in this poll
+            $pdo->prepare(
+                "UPDATE post_poll_options o
+                    SET o.votes_count = (
+                        SELECT COUNT(*) FROM post_poll_votes v WHERE v.option_id = o.id
+                    )
+                  WHERE o.poll_id = :pid"
+            )->execute([':pid' => $pollId]);
+
+            $fresh = PollService::forPost((int) $poll['post_id'], $userId);
+            return $this->json(['ok' => true, 'poll' => $fresh]);
+        } catch (\Throwable) {
+            return $this->json(['error' => 'Could not record vote.'], 500);
+        }
+    }
+
+    // ── POST /api/comments/:id/like | edit | delete ───────────────────────────
+
+    public function likeComment(Request $request, string|int $id): Response
+    {
+        if (!auth()->check()) return $this->json(['error' => 'Unauthorized'], 401);
+        $commentId = (int) $id;
+        $userId    = (int) auth()->id();
+
+        try {
+            $pdo = Database::getInstance()->getPdo();
+            $chk = $pdo->prepare("SELECT id FROM post_comment_likes WHERE comment_id = :cid AND user_id = :uid LIMIT 1");
+            $chk->execute([':cid' => $commentId, ':uid' => $userId]);
+            $existing = $chk->fetchColumn();
+            if ($existing) {
+                $pdo->prepare("DELETE FROM post_comment_likes WHERE id = :id")->execute([':id' => (int) $existing]);
+                $liked = false;
+            } else {
+                $pdo->prepare("INSERT INTO post_comment_likes (comment_id, user_id, created_at) VALUES (:cid, :uid, NOW())")
+                    ->execute([':cid' => $commentId, ':uid' => $userId]);
+                $liked = true;
+            }
+            $cntStmt = $pdo->prepare("SELECT COUNT(*) FROM post_comment_likes WHERE comment_id = :cid");
+            $cntStmt->execute([':cid' => $commentId]);
+            $likes = (int) $cntStmt->fetchColumn();
+            $pdo->prepare("UPDATE post_comments SET likes_count = :l WHERE id = :cid")->execute([':l' => $likes, ':cid' => $commentId]);
+
+            return $this->json(['ok' => true, 'comment_id' => $commentId, 'liked' => $liked, 'likes_count' => $likes]);
+        } catch (\Throwable) {
+            return $this->json(['error' => 'Could not update comment like.'], 500);
+        }
+    }
+
+    public function editComment(Request $request, string|int $id): Response
+    {
+        if (!auth()->check()) return $this->json(['error' => 'Unauthorized'], 401);
+        $commentId = (int) $id;
+        $userId    = (int) auth()->id();
+        $content   = trim((string) ($request->post('content') ?? $request->json('content') ?? ''));
+        if ($content === '' || mb_strlen($content) > 1000) {
+            return $this->json(['error' => 'Comment must be 1–1000 characters.'], 422);
+        }
+        try {
+            $pdo = Database::getInstance()->getPdo();
+            $stmt = $pdo->prepare("UPDATE post_comments SET content = :c, updated_at = NOW() WHERE id = :id AND user_id = :uid");
+            $stmt->execute([':c' => $content, ':id' => $commentId, ':uid' => $userId]);
+            if ($stmt->rowCount() === 0) {
+                return $this->json(['error' => 'You can only edit your own comment.'], 403);
+            }
+            return $this->json(['ok' => true, 'comment_id' => $commentId, 'content' => $content, 'is_edited' => true]);
+        } catch (\Throwable) {
+            return $this->json(['error' => 'Could not edit comment.'], 500);
+        }
+    }
+
+    public function deleteComment(Request $request, string|int $id): Response
+    {
+        if (!auth()->check()) return $this->json(['error' => 'Unauthorized'], 401);
+        $commentId = (int) $id;
+        $userId    = (int) auth()->id();
+        try {
+            $pdo = Database::getInstance()->getPdo();
+            $rowStmt = $pdo->prepare("SELECT id, post_id, user_id FROM post_comments WHERE id = :id LIMIT 1");
+            $rowStmt->execute([':id' => $commentId]);
+            $row = $rowStmt->fetch(\PDO::FETCH_ASSOC);
+            if (!$row || (int) $row['user_id'] !== $userId) {
+                return $this->json(['error' => 'You can only delete your own comment.'], 403);
+            }
+            $postId = (int) $row['post_id'];
+            $pdo->prepare("DELETE FROM post_comments WHERE id = :id OR parent_id = :pid")
+                ->execute([':id' => $commentId, ':pid' => $commentId]);
+            $cntStmt = $pdo->prepare("SELECT COUNT(*) FROM post_comments WHERE post_id = :pid");
+            $cntStmt->execute([':pid' => $postId]);
+            $count = (int) $cntStmt->fetchColumn();
+            $pdo->prepare("UPDATE posts SET comments_count = :c WHERE id = :pid")->execute([':c' => $count, ':pid' => $postId]);
+
+            return $this->json(['ok' => true, 'comment_id' => $commentId, 'post_id' => $postId, 'comments_count' => $count]);
+        } catch (\Throwable) {
+            return $this->json(['error' => 'Could not delete comment.'], 500);
         }
     }
 

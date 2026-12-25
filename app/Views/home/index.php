@@ -526,6 +526,113 @@
     margin-top: 14px;
   }
 
+  /* Interactive Poll Card Styles */
+  .post-poll-card {
+    margin-top: 12px;
+    padding: 14px 16px;
+    border-radius: var(--r-lg);
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+  }
+  .post-poll-question {
+    font-size: 14.5px;
+    font-weight: 700;
+    color: var(--text-1);
+    margin: 0 0 10px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .post-poll-opt {
+    position: relative;
+    width: 100%;
+    text-align: left;
+    border: 1.5px solid var(--border);
+    background: var(--surface);
+    color: var(--text-1);
+    border-radius: 10px;
+    padding: 9px 12px;
+    margin-bottom: 7px;
+    cursor: pointer;
+    overflow: hidden;
+    font-family: inherit;
+    font-size: 13.5px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    transition: border-color var(--t-fast);
+  }
+  .post-poll-opt:hover:not(:disabled) { border-color: var(--accent); }
+  .post-poll-opt.is-voted { border-color: var(--accent); }
+  .post-poll-fill {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    background: var(--accent-light);
+    transition: width 0.35s var(--ease-out);
+    z-index: 0;
+  }
+  .post-poll-opt.is-voted .post-poll-fill { background: hsla(140, 62%, 39%, 0.24); }
+  .post-poll-opt > span { position: relative; z-index: 1; }
+  .post-poll-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11.5px;
+    color: var(--text-3);
+    margin-top: 6px;
+  }
+
+  /* Threaded Comment Replies & Actions */
+  .comment-replies {
+    margin-left: 42px;
+    margin-top: 8px;
+    padding-left: 12px;
+    border-left: 2px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .comment-actions-bar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-top: 5px;
+    font-size: 11.5px;
+  }
+  .comment-act-btn {
+    border: none;
+    background: transparent;
+    color: var(--text-3);
+    font-weight: 600;
+    cursor: pointer;
+    padding: 0;
+    font-family: inherit;
+    font-size: 11.5px;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .comment-act-btn:hover, .comment-act-btn.is-liked { color: var(--accent); }
+  .comment-act-btn.danger:hover { color: var(--danger); }
+  .replying-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 10px;
+    margin-bottom: 6px;
+    border-radius: 8px;
+    background: var(--accent-light);
+    color: var(--accent-dark);
+    font-size: 12px;
+    font-weight: 600;
+  }
+  [data-theme="dark"] .replying-banner { color: #4ade80; }
+
   /* Toast feedback */
   .feed-toast-container {
     position: fixed;
@@ -624,6 +731,9 @@
                       <div class="post-info">
                         <p class="name">
                           <?= e($authorName) ?>
+                          <?php if (!$isAnon && $postAuthor && $postAuthor->isVerified()): ?>
+                            <i class="fa-solid fa-circle-check" style="color:#0ea5e9;font-size:12px;" title="Verified Neighbor"></i>
+                          <?php endif; ?>
                           <?php if ($authorHandle !== ''): ?>
                             <span class="post-handle-inline"><?= e($authorHandle) ?></span>
                           <?php endif; ?>
@@ -691,6 +801,39 @@
                         <i class="fa-solid fa-download" style="color:var(--accent);"></i>
                       </a>
                     <?php endif; ?>
+                    <?php $postPoll = ($pollsByPost ?? [])[$pid] ?? null; ?>
+                    <?php if ($postPoll): ?>
+                      <div class="post-poll-card js-poll-card" data-poll-id="<?= (int) $postPoll['id'] ?>">
+                        <p class="post-poll-question">
+                          <i class="fa-solid fa-square-poll-vertical" style="color:var(--accent);"></i>
+                          <span><?= e($postPoll['question']) ?></span>
+                        </p>
+                        <div class="js-poll-options">
+                          <?php foreach ($postPoll['options'] as $opt): ?>
+                            <button type="button"
+                                    class="post-poll-opt js-poll-vote-btn<?= !empty($opt['voted']) ? ' is-voted' : '' ?>"
+                                    data-poll-id="<?= (int) $postPoll['id'] ?>"
+                                    data-option-id="<?= (int) $opt['id'] ?>"
+                                    <?= !empty($postPoll['is_expired']) ? 'disabled' : '' ?>>
+                              <div class="post-poll-fill" style="width:<?= $postPoll['has_voted'] || $postPoll['is_expired'] ? (int) $opt['percent'] : 0 ?>%;"></div>
+                              <span>
+                                <?php if (!empty($opt['voted'])): ?>
+                                  <i class="fa-solid fa-circle-check" style="color:var(--accent);margin-right:5px;"></i>
+                                <?php endif; ?>
+                                <?= e($opt['label']) ?>
+                              </span>
+                              <span style="font-size:12px;color:var(--text-2);font-weight:700;">
+                                <?= $postPoll['has_voted'] || $postPoll['is_expired'] ? ((int) $opt['percent'] . '%') : '' ?>
+                              </span>
+                            </button>
+                          <?php endforeach; ?>
+                        </div>
+                        <div class="post-poll-meta js-poll-meta">
+                          <span><?= (int) $postPoll['total_votes'] ?> vote<?= (int) $postPoll['total_votes'] === 1 ? '' : 's' ?><?= !empty($postPoll['allows_multiple']) ? ' &bull; Multiple choice' : '' ?></span>
+                          <span><?= e($postPoll['ends_label']) ?></span>
+                        </div>
+                      </div>
+                    <?php endif; ?>
                   </div>
                   <div class="post-actions">
                     <button type="button"
@@ -714,7 +857,13 @@
                       <i class="<?= $allowComments ? 'fa-regular fa-comment' : 'fa-solid fa-comment-slash' ?>"></i>
                       <span class="js-comment-label"><?= $allowComments ? ((int) ($post->comments_count ?? 0) . ' Comments') : 'Comments off' ?></span>
                     </button>
-                    <button type="button" class="post-action-btn js-share-btn" aria-label="Share post">
+                    <button type="button"
+                            class="post-action-btn js-external-share"
+                            data-share-url="/home?post=<?= $pid ?>"
+                            data-share-title="<?= e($post->title ?: mb_substr(strip_tags((string) $post->content), 0, 70)) ?>"
+                            data-share-type="post"
+                            data-share-id="<?= $pid ?>"
+                            aria-label="Share post">
                       <i class="fa-solid fa-share-nodes"></i>
                       <span>Share</span>
                     </button>
@@ -768,6 +917,10 @@
       <div class="comments-list" id="commentsList"></div>
     </div>
     <form class="comments-composer" id="commentComposerForm">
+      <div class="replying-banner" id="replyingBanner" hidden>
+        <span id="replyingText">Replying...</span>
+        <button type="button" id="cancelReplyBtn" style="border:none;background:transparent;color:inherit;cursor:pointer;font-weight:700;"><i class="fa-solid fa-xmark"></i></button>
+      </div>
       <div class="comments-composer-row">
         <textarea id="commentInput" placeholder="Write a comment..." maxlength="1000" aria-label="Write a comment" required></textarea>
         <button type="submit" class="comments-submit-btn" id="commentSubmitBtn">
@@ -882,9 +1035,22 @@
     const submitReportBtn = document.getElementById("submitReportBtn");
 
     let activeCommentsPostId = null;
+    let activeReplyParentId = null;
+    let currentCommentsData = [];
     let activeReportPostId = null;
     let lastFocusedTrigger = null;
     const reactInFlight = new Set();
+
+    const replyingBanner = document.getElementById("replyingBanner");
+    const replyingText = document.getElementById("replyingText");
+    const cancelReplyBtn = document.getElementById("cancelReplyBtn");
+
+    function clearReplyTarget() {
+      activeReplyParentId = null;
+      if (replyingBanner) replyingBanner.hidden = true;
+      if (commentInput) commentInput.placeholder = "Write a comment...";
+    }
+    cancelReplyBtn?.addEventListener("click", clearReplyTarget);
 
     function esc(s) {
       return String(s).replace(/[&<>"']/g, c =>
@@ -1112,24 +1278,59 @@
       }
     }
 
+    function renderSingleCommentHtml(c, isReply = false) {
+      const verifiedIcon = c.author_verified ? ' <i class="fa-solid fa-circle-check" style="color:#0ea5e9;font-size:11px;" title="Verified Neighbor"></i>' : '';
+      return `
+        <div class="comment-item" data-comment-id="${c.id}">
+          <div class="comment-avatar" style="${isReply ? 'width:28px;height:28px;font-size:10.5px;' : ''}">${esc(c.initials || "U")}</div>
+          <div class="comment-bubble" style="flex:1;min-width:0;">
+            <div class="comment-meta-row">
+              <span class="comment-author">${esc(c.author_name || "Community Member")}${verifiedIcon}</span>
+              <span class="comment-time">${esc(c.time_ago || "")}${c.is_edited ? ' &bull; edited' : ''}</span>
+            </div>
+            <p class="comment-body" id="comment-body-${c.id}">${esc(c.content || "").replace(/\r?\n/g, "<br>")}</p>
+            <div class="comment-actions-bar">
+              <button type="button" class="comment-act-btn js-comment-like-btn${c.is_liked ? ' is-liked' : ''}" data-comment-id="${c.id}">
+                <i class="${c.is_liked ? 'fa-solid' : 'fa-regular'} fa-heart"></i>
+                <span>${Number(c.likes_count || 0)}</span>
+              </button>
+              ${!isReply ? `<button type="button" class="comment-act-btn js-comment-reply-btn" data-comment-id="${c.id}" data-author="${esc(c.author_name || 'Neighbor')}">
+                <i class="fa-solid fa-reply"></i> Reply
+              </button>` : ''}
+              ${c.is_mine ? `
+                <button type="button" class="comment-act-btn js-comment-edit-btn" data-comment-id="${c.id}">Edit</button>
+                <button type="button" class="comment-act-btn danger js-comment-del-btn" data-comment-id="${c.id}">Delete</button>
+              ` : ''}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
     function renderCommentsList(comments) {
       if (!commentsList) return;
-      if (!Array.isArray(comments) || comments.length === 0) {
+      currentCommentsData = Array.isArray(comments) ? comments : [];
+      if (currentCommentsData.length === 0) {
         commentsList.innerHTML = '<p class="comments-state">No comments yet. Be the first to share your thoughts!</p>';
         return;
       }
-      commentsList.innerHTML = comments.map(c => `
-        <div class="comment-item" data-comment-id="${c.id}">
-          <div class="comment-avatar">${esc(c.initials || "U")}</div>
-          <div class="comment-bubble">
-            <div class="comment-meta-row">
-              <span class="comment-author">${esc(c.author_name || "Community Member")}</span>
-              <span class="comment-time">${esc(c.time_ago || "")}</span>
-            </div>
-            <p class="comment-body">${esc(c.content || "").replace(/\r?\n/g, "<br>")}</p>
-          </div>
-        </div>
-      `).join("");
+      const roots = [];
+      const repliesByParent = {};
+      currentCommentsData.forEach(c => {
+        if (c.parent_id) {
+          (repliesByParent[c.parent_id] = repliesByParent[c.parent_id] || []).push(c);
+        } else {
+          roots.push(c);
+        }
+      });
+
+      commentsList.innerHTML = roots.map(root => {
+        const children = repliesByParent[root.id] || [];
+        return `<div class="comment-thread-group">` +
+          renderSingleCommentHtml(root, false) +
+          (children.length > 0 ? `<div class="comment-replies">${children.map(ch => renderSingleCommentHtml(ch, true)).join("")}</div>` : '') +
+        `</div>`;
+      }).join("");
     }
 
     async function openCommentsDrawer(postId, triggerEl) {
@@ -1268,6 +1469,9 @@
         commentSubmit.disabled = true;
 
         try {
+          const bodyStr = `content=${encodeURIComponent(text)}&_csrf_token=${encodeURIComponent(csrfToken)}` +
+            (activeReplyParentId ? `&parent_id=${encodeURIComponent(activeReplyParentId)}` : '');
+
           const res = await fetch(`/api/posts/${activeCommentsPostId}/comments`, {
             method: "POST",
             credentials: "same-origin",
@@ -1275,7 +1479,7 @@
               "Content-Type": "application/x-www-form-urlencoded",
               "X-CSRF-TOKEN": csrfToken,
             },
-            body: `content=${encodeURIComponent(text)}&_csrf_token=${encodeURIComponent(csrfToken)}`,
+            body: bodyStr,
           });
           const data = await res.json();
           if (!res.ok || !data.ok || !data.comment) {
@@ -1283,24 +1487,9 @@
           }
 
           commentInput.value = "";
-          const emptyEl = commentsList.querySelector(".comments-state");
-          if (emptyEl) emptyEl.remove();
-
-          const c = data.comment;
-          const item = document.createElement("div");
-          item.className = "comment-item";
-          item.dataset.commentId = String(c.id);
-          item.innerHTML = `
-            <div class="comment-avatar">${esc(c.initials || "U")}</div>
-            <div class="comment-bubble">
-              <div class="comment-meta-row">
-                <span class="comment-author">${esc(c.author_name || "Community Member")}</span>
-                <span class="comment-time">${esc(c.time_ago || "Just now")}</span>
-              </div>
-              <p class="comment-body">${esc(c.content || "").replace(/\r?\n/g, "<br>")}</p>
-            </div>
-          `;
-          commentsList.appendChild(item);
+          clearReplyTarget();
+          currentCommentsData.push(data.comment);
+          renderCommentsList(currentCommentsData);
           const scrollWrap = document.getElementById("commentsDrawerScroll");
           if (scrollWrap) scrollWrap.scrollTop = scrollWrap.scrollHeight;
 
@@ -1315,6 +1504,124 @@
         }
       });
     }
+
+    // ── Threaded Comment Actions (Like, Reply, Edit, Delete) ──────────
+    commentsList?.addEventListener("click", async (e) => {
+      const likeBtn = e.target.closest(".js-comment-like-btn");
+      if (likeBtn) {
+        const cid = Number(likeBtn.dataset.commentId);
+        const res = await fetch(`/api/comments/${cid}/like`, {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json", "X-CSRF-TOKEN": csrfToken },
+          body: JSON.stringify({ _csrf_token: csrfToken })
+        });
+        const data = await res.json();
+        if (res.ok && data.ok) {
+          const item = currentCommentsData.find(x => Number(x.id) === cid);
+          if (item) { item.is_liked = data.liked; item.likes_count = data.likes_count; }
+          renderCommentsList(currentCommentsData);
+        }
+        return;
+      }
+
+      const replyBtn = e.target.closest(".js-comment-reply-btn");
+      if (replyBtn) {
+        activeReplyParentId = Number(replyBtn.dataset.commentId);
+        if (replyingBanner) replyingBanner.hidden = false;
+        if (replyingText) replyingText.textContent = `Replying to ${replyBtn.dataset.author || "neighbor"}`;
+        if (commentInput) {
+          commentInput.placeholder = `Reply to ${replyBtn.dataset.author || "neighbor"}...`;
+          commentInput.focus();
+        }
+        return;
+      }
+
+      const editBtn = e.target.closest(".js-comment-edit-btn");
+      if (editBtn) {
+        const cid = Number(editBtn.dataset.commentId);
+        const item = currentCommentsData.find(x => Number(x.id) === cid);
+        if (!item) return;
+        const nextText = prompt("Edit your comment:", item.content);
+        if (nextText === null || !nextText.trim()) return;
+        const res = await fetch(`/api/comments/${cid}/edit`, {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json", "X-CSRF-TOKEN": csrfToken },
+          body: JSON.stringify({ _csrf_token: csrfToken, content: nextText.trim() })
+        });
+        const data = await res.json();
+        if (res.ok && data.ok) {
+          item.content = data.content;
+          item.is_edited = true;
+          renderCommentsList(currentCommentsData);
+          showToast("Comment updated.");
+        }
+        return;
+      }
+
+      const delBtn = e.target.closest(".js-comment-del-btn");
+      if (delBtn) {
+        const cid = Number(delBtn.dataset.commentId);
+        if (!confirm("Delete this comment and its replies?")) return;
+        const res = await fetch(`/api/comments/${cid}/delete`, {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json", "X-CSRF-TOKEN": csrfToken },
+          body: JSON.stringify({ _csrf_token: csrfToken })
+        });
+        const data = await res.json();
+        if (res.ok && data.ok) {
+          currentCommentsData = currentCommentsData.filter(x => Number(x.id) !== cid && Number(x.parent_id) !== cid);
+          renderCommentsList(currentCommentsData);
+          updateCommentCountUI(data.post_id, data.comments_count);
+          showToast("Comment deleted.");
+        }
+      }
+    });
+
+    // ── Real-Time Poll Voting Delegation ──────────────────────────────
+    feedEl?.addEventListener("click", async (e) => {
+      const voteBtn = e.target.closest(".js-poll-vote-btn");
+      if (!voteBtn || voteBtn.disabled) return;
+      const pollId = voteBtn.dataset.pollId;
+      const optId = voteBtn.dataset.optionId;
+      const card = voteBtn.closest(".js-poll-card");
+      if (!pollId || !optId || !card) return;
+
+      card.querySelectorAll(".js-poll-vote-btn").forEach(b => b.disabled = true);
+      try {
+        const res = await fetch(`/api/polls/${pollId}/vote`, {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json", "X-CSRF-TOKEN": csrfToken },
+          body: JSON.stringify({ _csrf_token: csrfToken, option_id: Number(optId) })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok || !data.poll) {
+          showToast(data.error || "Could not record vote.", "error");
+          return;
+        }
+        const p = data.poll;
+        const showPct = p.has_voted || p.is_expired;
+        const optsWrap = card.querySelector(".js-poll-options");
+        if (optsWrap) {
+          optsWrap.innerHTML = p.options.map(o => `
+            <button type="button" class="post-poll-opt js-poll-vote-btn${o.voted ? ' is-voted' : ''}" data-poll-id="${p.id}" data-option-id="${o.id}" ${p.is_expired ? 'disabled' : ''}>
+              <div class="post-poll-fill" style="width:${showPct ? o.percent : 0}%;"></div>
+              <span>${o.voted ? '<i class="fa-solid fa-circle-check" style="color:var(--accent);margin-right:5px;"></i>' : ''}${esc(o.label)}</span>
+              <span style="font-size:12px;color:var(--text-2);font-weight:700;">${showPct ? (o.percent + '%') : ''}</span>
+            </button>
+          `).join("");
+        }
+        const metaEl = card.querySelector(".js-poll-meta");
+        if (metaEl) {
+          metaEl.innerHTML = `<span>${p.total_votes} vote${p.total_votes === 1 ? '' : 's'}${p.allows_multiple ? ' &bull; Multiple choice' : ''}</span><span>${esc(p.ends_label)}</span>`;
+        }
+      } finally {
+        card.querySelectorAll(".js-poll-vote-btn").forEach(b => b.disabled = false);
+      }
+    });
 
     if (closeCommentsBtn) closeCommentsBtn.addEventListener("click", closeCommentsDrawer);
     if (commentsOverlay) {

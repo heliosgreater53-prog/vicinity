@@ -8,6 +8,7 @@ use App\Models\Business;
 use App\Models\Event;
 use App\Models\Post;
 use App\Models\SavedItem;
+use App\Services\PollService;
 use App\Services\UserSettingsService;
 use Core\Controller;
 use Core\Database;
@@ -156,18 +157,22 @@ class HomeController extends Controller
             }
 
             $posts      = Post::hydrateAll($rows);
+            $postIds    = array_map(static fn (Post $p): int => (int) $p->id, $posts);
+            $pollsByPost = PollService::forPosts($postIds, $userId);
             $events     = Event::hydrateAll(Event::query()->latest('event_date')->limit(3)->get());
             $businesses = Business::hydrateAll(Business::query()->latest()->limit(4)->get());
         } catch (\Throwable $e) {
             // Database not yet configured or connection offline - views handle empty state gracefully
+            $pollsByPost = [];
         }
 
         return $this->view('home.index', [
-            'title'      => 'Vicinity – Local Feed',
-            'posts'      => $posts,
-            'postMeta'   => $postMeta,
-            'events'     => $events,
-            'businesses' => $businesses,
+            'title'       => 'Vicinity – Local Feed',
+            'posts'       => $posts,
+            'postMeta'    => $postMeta,
+            'pollsByPost' => $pollsByPost ?? [],
+            'events'      => $events,
+            'businesses'  => $businesses,
         ]);
     }
 }

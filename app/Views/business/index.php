@@ -94,7 +94,9 @@
                     <div class="card-body">
                       <h3 class="card-title">
                         <span><?= e($b->name) ?></span>
-                        <i class="fa-solid fa-circle-check verified-badge" title="Verified Local Business"></i>
+                        <?php if ($b->isVerified()): ?>
+                          <i class="fa-solid fa-circle-check verified-badge" style="color:#0ea5e9;" title="Verified Local Business"></i>
+                        <?php endif; ?>
                       </h3>
                       <div class="card-rating">
                         <i class="fa-solid fa-star"></i>

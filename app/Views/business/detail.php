@@ -129,7 +129,12 @@
             <span class="hero-tag">
               <i class="fa-solid fa-shop"></i> Local Marketplace
             </span>
-            <h1><?= e($business->name) ?></h1>
+            <h1>
+              <?= e($business->name) ?>
+              <?php if ($business->isVerified()): ?>
+                <i class="fa-solid fa-circle-check" style="color:#0ea5e9;font-size:0.75em;vertical-align:middle;" title="Verified Local Business"></i>
+              <?php endif; ?>
+            </h1>
           </section>
 
           <!-- ── Business Details ─────────────────────────────────────── -->
@@ -162,12 +167,17 @@
               </div>
 
               <div class="detail-info" style="padding-top:1.75rem;">
-                <div class="detail-rating">
+                <div class="detail-rating" id="bizHeaderRating">
                   <i class="fa-solid fa-star"></i>
                   <span>
-                    <strong><?= number_format((float) ($business->rating ?? 5.0), 1) ?></strong>
-                    (<?= (int) ($business->reviews_count ?? 0) ?> reviews)
+                    <strong id="bizRatingAvg"><?= number_format((float) ($reviewsPayload['average'] ?? $business->rating ?? 0), 1) ?></strong>
+                    (<span id="bizRatingCnt"><?= (int) ($reviewsPayload['count'] ?? $business->reviews_count ?? 0) ?></span> reviews)
                   </span>
+                  <?php if ($business->isVerified()): ?>
+                    <span style="margin-left:10px;display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;background:rgba(14,165,233,0.15);color:#0ea5e9;font-size:11.5px;font-weight:700;">
+                      <i class="fa-solid fa-circle-check"></i> Verified
+                    </span>
+                  <?php endif; ?>
                 </div>
                 <p class="detail-location">
                   <i class="fa-solid fa-location-dot"></i> <?= e($business->address) ?>
@@ -207,7 +217,20 @@
                 <button type="button" class="btn-message" id="openBizEditModal">
                   <i class="fa-solid fa-pen-to-square"></i> Update Info
                 </button>
+                <?php if (!$business->isVerified()): ?>
+                  <a href="/verification" class="btn-message" style="border-color:#0ea5e9;color:#0ea5e9;">
+                    <i class="fa-solid fa-shield-check"></i> <?= !empty($hasPendingVerify) ? 'Verification Pending' : 'Get Verified' ?>
+                  </a>
+                <?php endif; ?>
               <?php endif; ?>
+              <button type="button"
+                      class="btn-bookmark-detail js-external-share"
+                      data-share-url="/businesses/<?= (int) $business->id ?>"
+                      data-share-title="<?= e($business->name . ' on Vicinity') ?>"
+                      data-share-type="business"
+                      data-share-id="<?= (int) $business->id ?>">
+                <i class="fa-solid fa-share-nodes"></i> Share
+              </button>
               <?php $bizSaved = !empty($isSaved); ?>
               <button type="button"
                       class="btn-bookmark-detail js-bookmark-btn<?= $bizSaved ? ' saved is-saved' : '' ?>"
@@ -324,6 +347,38 @@
               </div>
             </div>
             <?php endif; ?>
+
+            <!-- ── Customer Reviews & Ratings (Real-Time) ─────────────── -->
+            <div class="detail-section" id="reviews">
+              <h2>Customer Reviews &amp; Ratings</h2>
+              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:18px;margin-bottom:20px;align-items:center;">
+                <div style="text-align:center;padding:18px;border-radius:14px;background:var(--surface-2);border:1px solid var(--border);">
+                  <div style="font-size:2.4rem;font-weight:800;color:var(--text-1);line-height:1;" id="revAvgBig">0.0</div>
+                  <div id="revStarsBig" style="color:#f59e0b;font-size:15px;margin:6px 0;"></div>
+                  <div style="font-size:12.5px;color:var(--text-3);" id="revCountBig">0 reviews</div>
+                </div>
+                <div id="revDistBars" style="display:flex;flex-direction:column;gap:6px;"></div>
+              </div>
+
+              <?php if (!$isBizOwner): ?>
+                <form id="bizReviewForm" style="background:var(--surface-2);border:1px solid var(--border);border-radius:14px;padding:16px;margin-bottom:20px;">
+                  <div style="font-weight:700;color:var(--text-1);margin-bottom:8px;">Write or update your review</div>
+                  <div id="starPicker" style="display:flex;gap:6px;font-size:22px;color:var(--text-3);cursor:pointer;margin-bottom:10px;">
+                    <?php for ($s = 1; $s <= 5; $s++): ?>
+                      <i class="fa-solid fa-star" data-star="<?= $s ?>"></i>
+                    <?php endfor; ?>
+                  </div>
+                  <input type="text" id="revTitle" maxlength="120" placeholder="Short headline (optional)" style="width:100%;padding:9px 12px;border-radius:10px;border:1px solid var(--border);background:var(--surface);color:var(--text-1);font-family:inherit;margin-bottom:8px;" />
+                  <textarea id="revBody" rows="3" maxlength="1500" placeholder="Share your experience with neighbors..." required style="width:100%;padding:9px 12px;border-radius:10px;border:1px solid var(--border);background:var(--surface);color:var(--text-1);font-family:inherit;margin-bottom:8px;"></textarea>
+                  <div id="revFormMsg" style="font-size:12.5px;margin-bottom:8px;display:none;"></div>
+                  <button type="submit" id="revSubmitBtn" style="padding:9px 18px;border:none;border-radius:999px;background:var(--accent);color:#fff;font-weight:700;cursor:pointer;font-family:inherit;">
+                    <i class="fa-solid fa-paper-plane"></i> Submit Review
+                  </button>
+                </form>
+              <?php endif; ?>
+
+              <div id="revList" style="display:flex;flex-direction:column;gap:12px;"></div>
+            </div>
 
           </section>
         </div>
@@ -457,6 +512,178 @@
         if (messengerToggle) messengerToggle.click();
       });
     }
+
+    // ── Real-Time Business Reviews ────────────────────────────────────
+    const bizId = <?= (int) $business->id ?>;
+    let revData = <?= json_encode($reviewsPayload ?? ['average' => 0, 'count' => 0, 'distribution' => [5 => 0, 4 => 0, 3 => 0, 2 => 0, 1 => 0], 'is_owner' => false, 'my_review' => null, 'reviews' => []]) ?>;
+    let selectedStar = revData.my_review ? Number(revData.my_review.rating) : 5;
+    const escR = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;" }[c]));
+
+    function paintStars(rating) {
+      document.querySelectorAll("#starPicker i").forEach(i => {
+        i.style.color = Number(i.dataset.star) <= rating ? "#f59e0b" : "var(--text-3)";
+      });
+    }
+
+    function starsHtml(n) {
+      let out = "";
+      for (let i = 1; i <= 5; i++) {
+        out += `<i class="fa-solid fa-star" style="color:${i <= Math.round(n) ? '#f59e0b' : 'var(--border)'};font-size:12px;"></i>`;
+      }
+      return out;
+    }
+
+    function renderReviews() {
+      const avg = Number(revData.average || 0);
+      const cnt = Number(revData.count || 0);
+      const hAvg = document.getElementById("bizRatingAvg");
+      const hCnt = document.getElementById("bizRatingCnt");
+      if (hAvg) hAvg.textContent = avg.toFixed(1);
+      if (hCnt) hCnt.textContent = String(cnt);
+
+      const bigAvg = document.getElementById("revAvgBig");
+      const bigStars = document.getElementById("revStarsBig");
+      const bigCnt = document.getElementById("revCountBig");
+      if (bigAvg) bigAvg.textContent = avg.toFixed(1);
+      if (bigStars) bigStars.innerHTML = starsHtml(avg);
+      if (bigCnt) bigCnt.textContent = `${cnt} review${cnt === 1 ? "" : "s"}`;
+
+      const distEl = document.getElementById("revDistBars");
+      if (distEl) {
+        const dist = revData.distribution || {};
+        distEl.innerHTML = [5,4,3,2,1].map(s => {
+          const c = Number(dist[s] || 0);
+          const pct = cnt > 0 ? Math.round((c / cnt) * 100) : 0;
+          return `<div style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text-2);">
+            <span style="width:28px;font-weight:700;">${s} ★</span>
+            <div style="flex:1;height:8px;border-radius:999px;background:var(--surface-3);overflow:hidden;">
+              <div style="width:${pct}%;height:100%;background:#f59e0b;border-radius:999px;transition:width .25s ease;"></div>
+            </div>
+            <span style="width:24px;text-align:right;color:var(--text-3);">${c}</span>
+          </div>`;
+        }).join("");
+      }
+
+      const listEl = document.getElementById("revList");
+      if (!listEl) return;
+      const list = Array.isArray(revData.reviews) ? revData.reviews : [];
+      if (list.length === 0) {
+        listEl.innerHTML = `<div style="padding:20px;text-align:center;color:var(--text-3);background:var(--surface-2);border:1px dashed var(--border);border-radius:12px;">No reviews yet. Be the first neighbor to review ${escR(<?= json_encode($business->name) ?>)}!</div>`;
+        return;
+      }
+      listEl.innerHTML = list.map(r => `
+        <div style="background:var(--surface-2);border:1px solid var(--border);border-radius:14px;padding:14px 16px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:6px;">
+            <div style="display:flex;align-items:center;gap:10px;">
+              <div style="width:36px;height:36px;border-radius:50%;background:var(--accent);color:#fff;font-weight:700;font-size:12px;display:flex;align-items:center;justify-content:center;">${escR(r.initials)}</div>
+              <div>
+                <div style="font-weight:700;color:var(--text-1);display:flex;align-items:center;gap:5px;">
+                  ${escR(r.author_name)}
+                  ${r.author_verified ? '<i class="fa-solid fa-circle-check" style="color:#0ea5e9;font-size:12px;" title="Verified Neighbor"></i>' : ''}
+                </div>
+                <div style="font-size:11.5px;color:var(--text-3);">${escR(r.created_label)}</div>
+              </div>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span>${starsHtml(r.rating)}</span>
+              ${r.is_mine ? `<button type="button" class="js-del-rev" data-id="${r.id}" style="border:none;background:transparent;color:#ef4444;cursor:pointer;font-size:12px;font-weight:600;">Delete</button>` : ''}
+            </div>
+          </div>
+          ${r.title ? `<div style="font-weight:700;color:var(--text-1);margin-bottom:4px;">${escR(r.title)}</div>` : ''}
+          <p style="margin:0;color:var(--text-2);font-size:13.5px;line-height:1.55;">${escR(r.body)}</p>
+          ${r.owner_reply ? `
+            <div style="margin-top:10px;padding:10px 12px;border-left:3px solid var(--accent);background:var(--surface);border-radius:8px;font-size:13px;">
+              <strong style="color:var(--accent);">Owner reply</strong> <span style="color:var(--text-3);font-size:11px;">&bull; ${escR(r.owner_replied_at || "")}</span>
+              <div style="color:var(--text-2);margin-top:3px;">${escR(r.owner_reply)}</div>
+            </div>
+          ` : (revData.is_owner ? `
+            <form class="js-owner-reply-form" data-id="${r.id}" style="margin-top:10px;display:flex;gap:8px;">
+              <input type="text" name="reply" placeholder="Reply as the business owner..." required style="flex:1;padding:7px 11px;border-radius:999px;border:1px solid var(--border);background:var(--surface);color:var(--text-1);font-family:inherit;font-size:12.5px;" />
+              <button type="submit" style="padding:7px 14px;border:none;border-radius:999px;background:var(--accent);color:#fff;font-size:12px;font-weight:700;cursor:pointer;">Reply</button>
+            </form>
+          ` : '')}
+        </div>
+      `).join("");
+    }
+
+    const starPicker = document.getElementById("starPicker");
+    if (starPicker) {
+      paintStars(selectedStar);
+      starPicker.addEventListener("click", (e) => {
+        const star = e.target.closest("[data-star]");
+        if (!star) return;
+        selectedStar = Number(star.dataset.star);
+        paintStars(selectedStar);
+      });
+    }
+
+    if (revData.my_review) {
+      const t = document.getElementById("revTitle");
+      const b = document.getElementById("revBody");
+      if (t) t.value = revData.my_review.title || "";
+      if (b) b.value = revData.my_review.body || "";
+    }
+
+    document.getElementById("bizReviewForm")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const msgEl = document.getElementById("revFormMsg");
+      const btn = document.getElementById("revSubmitBtn");
+      btn.disabled = true;
+      try {
+        const res = await fetch(`/api/businesses/${bizId}/reviews`, {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json", "X-CSRF-TOKEN": bizCsrf },
+          body: JSON.stringify({
+            _csrf_token: bizCsrf,
+            rating: selectedStar,
+            title: document.getElementById("revTitle").value.trim(),
+            body: document.getElementById("revBody").value.trim()
+          })
+        });
+        const data = await res.json();
+        msgEl.style.display = "block";
+        msgEl.style.color = res.ok ? "#16a34a" : "#ef4444";
+        msgEl.textContent = data.message || data.error || "Saved";
+        if (res.ok && data.ok) {
+          revData = data;
+          renderReviews();
+        }
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    document.getElementById("revList")?.addEventListener("click", async (e) => {
+      const del = e.target.closest(".js-del-rev");
+      if (!del) return;
+      if (!confirm("Delete your review?")) return;
+      const res = await fetch(`/api/businesses/${bizId}/reviews/${del.dataset.id}/delete`, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json", "X-CSRF-TOKEN": bizCsrf },
+        body: JSON.stringify({ _csrf_token: bizCsrf })
+      });
+      const data = await res.json();
+      if (res.ok && data.ok) { revData = data; renderReviews(); }
+    });
+
+    document.getElementById("revList")?.addEventListener("submit", async (e) => {
+      const form = e.target.closest(".js-owner-reply-form");
+      if (!form) return;
+      e.preventDefault();
+      const input = form.querySelector("input[name='reply']");
+      const res = await fetch(`/api/businesses/${bizId}/reviews/${form.dataset.id}/reply`, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json", "X-CSRF-TOKEN": bizCsrf },
+        body: JSON.stringify({ _csrf_token: bizCsrf, reply: input.value.trim() })
+      });
+      const data = await res.json();
+      if (res.ok && data.ok) { revData = data; renderReviews(); }
+    });
+
+    renderReviews();
   });
 </script>
 <?php $this->endSection(); ?>

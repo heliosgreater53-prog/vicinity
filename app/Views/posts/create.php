@@ -270,6 +270,56 @@
                 </p>
               </div>
 
+              <!-- Real-Time Poll Composer Section -->
+              <div class="form-section" id="pollComposerSection">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px;">
+                  <h3 class="section-title" style="margin:0;"><i class="fa-solid fa-square-poll-vertical" style="color:var(--accent);margin-right:6px;"></i>Interactive Poll</h3>
+                  <label class="checkbox-option" style="cursor:pointer;">
+                    <input type="checkbox" id="pollEnabledChk" name="poll_enabled" value="1" />
+                    <span class="checkbox-custom"></span>
+                    <span style="font-weight:700;">Attach a Poll</span>
+                  </label>
+                </div>
+                <div id="pollBuilderBody" style="display:none;background:var(--surface-2);border:1px solid var(--border);border-radius:14px;padding:16px;">
+                  <div class="form-group" style="margin-bottom:12px;">
+                    <label for="pollQuestionInput" class="field-label">Poll Question</label>
+                    <div class="field-container">
+                      <input type="text" id="pollQuestionInput" name="poll_question" maxlength="255" placeholder="e.g., What day works best for the estate cleanup?" />
+                    </div>
+                  </div>
+                  <div class="form-group" style="margin-bottom:10px;">
+                    <label class="field-label">Options (2 to 6)</label>
+                    <div id="pollOptionsContainer" style="display:flex;flex-direction:column;gap:8px;">
+                      <div class="poll-opt-row" style="display:flex;gap:8px;align-items:center;">
+                        <input type="text" name="poll_options[]" maxlength="160" placeholder="Option 1" class="poll-opt-input" style="flex:1;padding:9px 12px;border-radius:10px;border:1.5px solid var(--border);background:var(--surface);color:var(--text-1);font-family:inherit;" />
+                      </div>
+                      <div class="poll-opt-row" style="display:flex;gap:8px;align-items:center;">
+                        <input type="text" name="poll_options[]" maxlength="160" placeholder="Option 2" class="poll-opt-input" style="flex:1;padding:9px 12px;border-radius:10px;border:1.5px solid var(--border);background:var(--surface);color:var(--text-1);font-family:inherit;" />
+                      </div>
+                    </div>
+                    <button type="button" id="addPollOptionBtn" style="margin-top:8px;padding:7px 14px;border-radius:999px;border:1.5px dashed var(--accent);background:transparent;color:var(--accent);font-weight:700;font-size:12.5px;cursor:pointer;font-family:inherit;">
+                      <i class="fa-solid fa-plus"></i> Add Option
+                    </button>
+                  </div>
+                  <div style="display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin-top:12px;">
+                    <label class="checkbox-option" style="font-size:13px;">
+                      <input type="checkbox" id="pollMultipleChk" name="poll_multiple" value="1" />
+                      <span class="checkbox-custom"></span>
+                      <span>Allow multiple choices</span>
+                    </label>
+                    <div style="display:flex;align-items:center;gap:8px;margin-left:auto;">
+                      <label for="pollDuration" style="font-size:12.5px;font-weight:600;color:var(--text-2);">Duration:</label>
+                      <select id="pollDuration" name="poll_duration_hours" style="padding:6px 10px;border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--text-1);font-family:inherit;font-size:12.5px;">
+                        <option value="24" selected>1 day</option>
+                        <option value="72">3 days</option>
+                        <option value="168">7 days</option>
+                        <option value="0">Never ends</option>
+                      </select>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
               <div class="form-section">
                 <h3 class="section-title">Post Settings</h3>
 
@@ -353,6 +403,7 @@
                 <div class="post-image" id="previewMedia" style="display:none;"></div>
                 <div class="post-video-wrap" id="previewVideoWrap" style="display:none;"></div>
                 <div id="previewDocWrap" style="display:none;"></div>
+                <div id="previewPollWrap" style="display:none;margin-top:12px;padding:14px;border-radius:12px;background:var(--surface-2);border:1px solid var(--border);"></div>
               </div>
               <div class="post-actions">
                 <button type="button" class="post-action-btn">
@@ -809,7 +860,57 @@
       }
     } catch (err) {}
 
+    // ── Real-Time Poll Composer & Live Preview ────────────────────────
+    const pollEnabledChk = document.getElementById("pollEnabledChk");
+    const pollBuilderBody = document.getElementById("pollBuilderBody");
+    const pollQuestionInput = document.getElementById("pollQuestionInput");
+    const pollOptionsContainer = document.getElementById("pollOptionsContainer");
+    const addPollOptionBtn = document.getElementById("addPollOptionBtn");
+    const previewPollWrap = document.getElementById("previewPollWrap");
+
+    function renderPollPreview() {
+      if (!previewPollWrap) return;
+      if (!pollEnabledChk?.checked) {
+        previewPollWrap.style.display = "none";
+        return;
+      }
+      const q = (pollQuestionInput?.value || "").trim() || "Your poll question appears here...";
+      const opts = Array.from(pollOptionsContainer?.querySelectorAll(".poll-opt-input") || [])
+        .map(el => el.value.trim())
+        .filter(Boolean);
+      const showOpts = opts.length > 0 ? opts : ["Option 1", "Option 2"];
+      previewPollWrap.style.display = "block";
+      previewPollWrap.innerHTML =
+        `<div style="font-weight:700;color:var(--text-1);margin-bottom:8px;display:flex;align-items:center;gap:6px;"><i class="fa-solid fa-square-poll-vertical" style="color:var(--accent);"></i>${escapeHTML(q)}</div>` +
+        showOpts.map(o => `<div style="padding:8px 12px;border-radius:10px;border:1px solid var(--border);background:var(--surface);margin-bottom:6px;font-size:13px;color:var(--text-1);display:flex;justify-content:space-between;"><span>${escapeHTML(o)}</span><span style="color:var(--text-3);font-size:12px;">0%</span></div>`).join("") +
+        `<div style="font-size:11.5px;color:var(--text-3);margin-top:4px;">0 votes &bull; Live preview</div>`;
+    }
+
+    pollEnabledChk?.addEventListener("change", () => {
+      if (pollBuilderBody) pollBuilderBody.style.display = pollEnabledChk.checked ? "block" : "none";
+      renderPollPreview();
+    });
+
+    addPollOptionBtn?.addEventListener("click", () => {
+      const current = pollOptionsContainer?.querySelectorAll(".poll-opt-row").length || 0;
+      if (current >= 6) {
+        showToast("Polls support up to 6 options.", true);
+        return;
+      }
+      const row = document.createElement("div");
+      row.className = "poll-opt-row";
+      row.style.cssText = "display:flex;gap:8px;align-items:center;";
+      row.innerHTML = `<input type="text" name="poll_options[]" maxlength="160" placeholder="Option ${current + 1}" class="poll-opt-input" style="flex:1;padding:9px 12px;border-radius:10px;border:1.5px solid var(--border);background:var(--surface);color:var(--text-1);font-family:inherit;" />` +
+        `<button type="button" class="media-preview-remove" aria-label="Remove option"><i class="fa-solid fa-xmark"></i></button>`;
+      row.querySelector("button").addEventListener("click", () => { row.remove(); renderPollPreview(); });
+      pollOptionsContainer.appendChild(row);
+      row.querySelector("input").focus();
+    });
+
+    pollBuilderBody?.addEventListener("input", renderPollPreview);
+
     updatePreview();
+    renderPollPreview();
   })();
 </script>
 <?php $this->endSection(); ?>

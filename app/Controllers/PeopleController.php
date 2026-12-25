@@ -754,12 +754,14 @@ class PeopleController extends Controller
                 return $this->json(['error' => 'Friend not found.'], 404);
             }
 
-            $sql = "SELECT id, sender_id, receiver_id, message, is_read, created_at
-                      FROM direct_messages
-                     WHERE ((sender_id = :me1 AND receiver_id = :f1)
-                         OR (sender_id = :f2 AND receiver_id = :me2))"
-                 . ($since > 0 ? " AND id > :since" : "")
-                 . " ORDER BY id ASC LIMIT 120";
+            $sql = "SELECT dm.id, dm.sender_id, dm.receiver_id, dm.message, dm.is_read, dm.read_at,
+                           dm.reply_to_id, dm.attachment_url, dm.attachment_type, dm.attachment_name,
+                           dm.share_type, dm.share_id, dm.edited_at, dm.deleted_at, dm.created_at
+                      FROM direct_messages dm
+                     WHERE ((dm.sender_id = :me1 AND dm.receiver_id = :f1)
+                         OR (dm.sender_id = :f2 AND dm.receiver_id = :me2))"
+                 . ($since > 0 ? " AND dm.id > :since" : "")
+                 . " ORDER BY dm.id ASC LIMIT 120";
 
             $params = [':me1' => $userId, ':f1' => $friendId, ':f2' => $friendId, ':me2' => $userId];
             if ($since > 0) {
@@ -770,27 +772,72 @@ class PeopleController extends Controller
             $mStmt->execute($params);
             $rows = $mStmt->fetchAll(\PDO::FETCH_ASSOC);
 
-            // Mark incoming unread messages from this friend as read
+            // Mark incoming unread messages from this friend as read (with timestamp for read receipts)
             $pdo->prepare(
-                "UPDATE direct_messages SET is_read = 1 WHERE sender_id = :f AND receiver_id = :me AND is_read = 0"
+                "UPDATE direct_messages SET is_read = 1, read_at = COALESCE(read_at, NOW())
+                  WHERE sender_id = :f AND receiver_id = :me AND is_read = 0"
             )->execute([':f' => $friendId, ':me' => $userId]);
 
-            $messages = array_map(function (array $r) use ($userId): array {
+            // Check typing indicator from friend
+            $isTyping = false;
+            try {
+                $tStmt = $pdo->prepare(
+                    "SELECT 1 FROM typing_states
+                      WHERE user_id = :f AND scope = 'dm' AND target_id = :me
+                        AND updated_at >= DATE_SUB(NOW(), INTERVAL 6 SECOND)
+                      LIMIT 1"
+                );
+                $tStmt->execute([':f' => $friendId, ':me' => $userId]);
+                $isTyping = (bool) $tStmt->fetchColumn();
+            } catch (\Throwable) {}
+
+            $msgIds = array_map(static fn (array $r): int => (int) $r['id'], $rows);
+            $reactionsMap = MessageShareController::loadReactionsForMessages($pdo, 'direct_message_reactions', $msgIds, $userId);
+            $replyMap = [];
+            foreach ($rows as $r) {
+                $replyMap[(int) $r['id']] = [
+                    'id'      => (int) $r['id'],
+                    'message' => !empty($r['deleted_at']) ? 'Message deleted' : (string) $r['message'],
+                    'sent'    => (int) $r['sender_id'] === $userId,
+                ];
+            }
+
+            $messages = array_map(function (array $r) use ($userId, $reactionsMap, $replyMap): array {
+                $id = (int) $r['id'];
+                $replyTo = null;
+                if (!empty($r['reply_to_id']) && isset($replyMap[(int) $r['reply_to_id']])) {
+                    $replyTo = $replyMap[(int) $r['reply_to_id']];
+                }
+                $shareCard = MessageShareController::resolveShareCard(
+                    $r['share_type'] ?? null,
+                    !empty($r['share_id']) ? (int) $r['share_id'] : null
+                );
                 return [
-                    'id'         => (int) $r['id'],
-                    'sender_id'  => (int) $r['sender_id'],
-                    'sent'       => (int) $r['sender_id'] === $userId,
-                    'message'    => (string) $r['message'],
-                    'time'       => date('g:i A', strtotime((string) $r['created_at'])),
-                    'time_ago'   => $this->timeAgo((string) $r['created_at']),
-                    'created_at' => (string) $r['created_at'],
+                    'id'              => $id,
+                    'sender_id'       => (int) $r['sender_id'],
+                    'sent'            => (int) $r['sender_id'] === $userId,
+                    'message'         => !empty($r['deleted_at']) ? '' : (string) $r['message'],
+                    'deleted'         => !empty($r['deleted_at']),
+                    'edited'          => !empty($r['edited_at']),
+                    'is_read'         => (bool) ($r['is_read'] ?? false),
+                    'read_at'         => $r['read_at'] ?? null,
+                    'reply_to'        => $replyTo,
+                    'attachment_url'  => !empty($r['deleted_at']) ? null : ($r['attachment_url'] ?? null),
+                    'attachment_type' => !empty($r['deleted_at']) ? null : ($r['attachment_type'] ?? null),
+                    'attachment_name' => !empty($r['deleted_at']) ? null : ($r['attachment_name'] ?? null),
+                    'share_card'      => $shareCard,
+                    'reactions'       => $reactionsMap[$id] ?? [],
+                    'time'            => date('g:i A', strtotime((string) $r['created_at'])),
+                    'time_ago'        => $this->timeAgo((string) $r['created_at']),
+                    'created_at'      => (string) $r['created_at'],
                 ];
             }, $rows);
 
             $isOnline = (bool) $fRow['is_online'];
             return $this->json([
-                'ok'     => true,
-                'friend' => [
+                'ok'        => true,
+                'is_typing' => $isTyping,
+                'friend'    => [
                     'id'           => (int) $fRow['id'],
                     'name'         => (string) $fRow['name'],
                     'handle'       => $this->cleanHandle($fRow['handle'] ?? null),
@@ -815,11 +862,17 @@ class PeopleController extends Controller
             return $this->json(['error' => 'Unauthorized'], 401);
         }
 
-        $userId   = (int) auth()->id();
-        $friendId = (int) $id;
-        $text     = trim((string) ($request->post('message') ?? $request->json('message') ?? ''));
+        $userId         = (int) auth()->id();
+        $friendId       = (int) $id;
+        $text           = trim((string) ($request->post('message') ?? $request->json('message') ?? ''));
+        $replyToId      = (int) ($request->post('reply_to_id') ?? $request->json('reply_to_id') ?? 0);
+        $attachmentUrl  = trim((string) ($request->post('attachment_url') ?? $request->json('attachment_url') ?? ''));
+        $attachmentType = trim((string) ($request->post('attachment_type') ?? $request->json('attachment_type') ?? ''));
+        $attachmentName = trim((string) ($request->post('attachment_name') ?? $request->json('attachment_name') ?? ''));
+        $shareType      = strtolower(trim((string) ($request->post('share_type') ?? $request->json('share_type') ?? '')));
+        $shareId        = (int) ($request->post('share_id') ?? $request->json('share_id') ?? 0);
 
-        if ($text === '') {
+        if ($text === '' && $attachmentUrl === '' && ($shareType === '' || $shareId <= 0)) {
             return $this->json(['error' => 'Message cannot be empty.'], 422);
         }
         if (mb_strlen($text) > 1000) {
@@ -838,23 +891,50 @@ class PeopleController extends Controller
 
             $createdAt = now();
             $newId = (int) $db->table('direct_messages')->insert([
-                'sender_id'   => $userId,
-                'receiver_id' => $friendId,
-                'message'     => $text,
-                'is_read'     => 0,
-                'created_at'  => $createdAt,
+                'sender_id'       => $userId,
+                'receiver_id'     => $friendId,
+                'message'         => $text,
+                'reply_to_id'     => $replyToId > 0 ? $replyToId : null,
+                'attachment_url'  => $attachmentUrl !== '' ? $attachmentUrl : null,
+                'attachment_type' => $attachmentType !== '' ? $attachmentType : null,
+                'attachment_name' => $attachmentName !== '' ? $attachmentName : null,
+                'share_type'      => in_array($shareType, ['post', 'business', 'event', 'store'], true) ? $shareType : null,
+                'share_id'        => ($shareType !== '' && $shareId > 0) ? $shareId : null,
+                'is_read'         => 0,
+                'created_at'      => $createdAt,
             ]);
+
+            // Clear typing indicator on send
+            try {
+                $pdo->prepare("DELETE FROM typing_states WHERE user_id = :u AND scope = 'dm' AND target_id = :t")
+                    ->execute([':u' => $userId, ':t' => $friendId]);
+            } catch (\Throwable) {}
+
+            $shareCard = MessageShareController::resolveShareCard(
+                in_array($shareType, ['post', 'business', 'event', 'store'], true) ? $shareType : null,
+                $shareId > 0 ? $shareId : null
+            );
 
             return $this->json([
                 'ok'      => true,
                 'message' => [
-                    'id'         => $newId,
-                    'sender_id'  => $userId,
-                    'sent'       => true,
-                    'message'    => $text,
-                    'time'       => date('g:i A', strtotime($createdAt)),
-                    'time_ago'   => 'Just now',
-                    'created_at' => $createdAt,
+                    'id'              => $newId,
+                    'sender_id'       => $userId,
+                    'sent'            => true,
+                    'message'         => $text,
+                    'deleted'         => false,
+                    'edited'          => false,
+                    'is_read'         => false,
+                    'read_at'         => null,
+                    'reply_to'        => null,
+                    'attachment_url'  => $attachmentUrl !== '' ? $attachmentUrl : null,
+                    'attachment_type' => $attachmentType !== '' ? $attachmentType : null,
+                    'attachment_name' => $attachmentName !== '' ? $attachmentName : null,
+                    'share_card'      => $shareCard,
+                    'reactions'       => [],
+                    'time'            => date('g:i A', strtotime($createdAt)),
+                    'time_ago'        => 'Just now',
+                    'created_at'      => $createdAt,
                 ],
             ], 201);
         } catch (\Throwable) {

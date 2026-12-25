@@ -24,6 +24,7 @@ class SavedItem extends Model
         'user_id',
         'item_type',
         'item_id',
+        'collection_id',
     ];
 
     public function item(): mixed
@@ -32,6 +33,7 @@ class SavedItem extends Model
             'post'     => Post::find($this->item_id),
             'business' => Business::find($this->item_id),
             'event'    => Event::find($this->item_id),
+            'store'    => StoreItem::find($this->item_id),
             default    => null,
         };
     }

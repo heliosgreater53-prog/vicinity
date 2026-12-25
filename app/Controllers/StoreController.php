@@ -1,0 +1,610 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Controllers;
+
+use App\Models\SavedItem;
+use App\Models\StoreItem;
+use App\Models\User;
+use App\Services\NotificationService;
+use Core\Controller;
+use Core\Database;
+use Core\Request;
+use Core\Response;
+
+class StoreController extends Controller
+{
+    private const ALLOWED_MIME = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
+    private const MAX_SIZE     = 5 * 1024 * 1024;
+    private const UPLOAD_DIR   = 'uploads/store';
+
+    public function index(Request $request): Response
+    {
+        $userId      = (int) (auth()->id() ?? 0);
+        $category    = trim((string) ($request->get('category') ?? ''));
+        $q           = trim((string) ($request->get('q') ?? ''));
+        $activeTab   = strtolower(trim((string) ($request->get('tab') ?? 'buy')));
+        if (!in_array($activeTab, ['buy', 'sell', 'giveaways'], true)) {
+            $activeTab = 'buy';
+        }
+        $items       = [];
+        $myListings  = [];
+
+        try {
+            $pdo = Database::getInstance()->getPdo();
+            $sql = "SELECT s.*, u.name AS seller_name, u.avatar AS seller_avatar, u.is_verified AS seller_verified
+                      FROM store_items s
+                      JOIN users u ON u.id = s.user_id
+                     ORDER BY FIELD(s.status, 'active', 'reserved', 'sold'), s.created_at DESC, s.id DESC";
+            $items = $pdo->query($sql)->fetchAll(\PDO::FETCH_ASSOC);
+
+            if ($userId > 0) {
+                foreach ($items as $it) {
+                    if ((int) $it['user_id'] === $userId) {
+                        $myListings[] = $it;
+                    }
+                }
+            }
+        } catch (\Throwable) {
+            $items = [];
+        }
+
+        $savedStoreIds = SavedItem::savedIdsForUser($userId, 'store');
+        $giveaways     = self::fetchGiveaways($userId);
+
+        return $this->view('store.index', [
+            'title'           => 'Store – Vicinity',
+            'items'           => $items,
+            'myListings'      => $myListings,
+            'activeGiveaways' => $giveaways['active'],
+            'pastGiveaways'   => $giveaways['past'],
+            'savedStoreIds'   => $savedStoreIds,
+            'category'        => $category,
+            'search'          => $q,
+            'activeTab'       => $activeTab,
+            'currentUserId'   => $userId,
+            'categories'      => StoreItem::CATEGORIES,
+            'conditions'      => StoreItem::CONDITIONS,
+        ]);
+    }
+
+    public function create(): Response
+    {
+        return $this->redirect('/store?tab=sell');
+    }
+
+    public function store(Request $request): Response
+    {
+        if (!auth()->check()) {
+            return $this->redirect('/login');
+        }
+
+        $userId = (int) auth()->id();
+        $errors = $this->validate([
+            'title'       => 'required|min:3|max:150',
+            'description' => 'required|min:5',
+            'category'    => 'required',
+            'location'    => 'required',
+        ]);
+
+        $listingType = strtolower(trim((string) ($request->post('listing_type') ?? 'sell')));
+        if (!in_array($listingType, ['sell', 'swap', 'free'], true)) {
+            $listingType = 'sell';
+        }
+
+        $condition = strtolower(trim((string) ($request->post('condition_state') ?? 'good')));
+        if (!array_key_exists($condition, StoreItem::CONDITIONS)) {
+            $condition = 'good';
+        }
+
+        $priceRaw = trim((string) ($request->post('price') ?? ''));
+        $price    = null;
+        if ($listingType === 'sell') {
+            if ($priceRaw === '' || !is_numeric($priceRaw) || (float) $priceRaw < 0) {
+                $errors['price'][] = 'Please enter a valid price for a sale listing.';
+            } else {
+                $price = round((float) $priceRaw, 2);
+            }
+        }
+
+        if (!empty($errors)) {
+            session()->flash('errors', $errors);
+            foreach (['title', 'description', 'category', 'location', 'price', 'contact_phone'] as $f) {
+                session()->flash('_old_' . $f, $request->post($f));
+            }
+            session()->flash('error', 'Please check the highlighted fields and try again.');
+            return $this->redirect('/store?tab=sell');
+        }
+
+        $uploaded = $this->handleMultiUpload('images', $userId);
+        $user     = auth()->user();
+
+        try {
+            $item = StoreItem::create([
+                'user_id'         => $userId,
+                'title'           => trim((string) $request->post('title')),
+                'description'     => trim((string) $request->post('description')),
+                'listing_type'    => $listingType,
+                'category'        => trim((string) $request->post('category')),
+                'condition_state' => $condition,
+                'price'           => $price,
+                'location'        => trim((string) $request->post('location')),
+                'lga'             => $user->lga ?? null,
+                'images_json'     => !empty($uploaded) ? json_encode($uploaded) : null,
+                'contact_phone'   => trim((string) ($request->post('contact_phone') ?? '')) ?: null,
+                'status'          => 'active',
+                'views_count'     => 0,
+            ]);
+
+            $actorName  = $user->name ?? 'A neighbor';
+            $recipients = NotificationService::communityNeighborIds($userId);
+            NotificationService::notifyUsers($recipients, [
+                'title'      => 'New in Store: ' . $item->title,
+                'message'    => "{$actorName} listed \"{$item->title}\" (" . $item->formattedPrice() . ") in {$item->location}",
+                'type'       => 'store_listing',
+                'category'   => 'businesses',
+                'icon'       => 'fa-solid fa-bag-shopping',
+                'icon_color' => '#26a65b',
+                'actor_id'   => $userId,
+                'link'       => '/store/' . (int) $item->id,
+            ]);
+
+            session()->flash('success', 'Your item is now live in the Vicinity Store!');
+            return $this->redirect('/store/' . (int) $item->id);
+        } catch (\Throwable) {
+            session()->flash('error', 'Could not publish listing. Please try again.');
+            return $this->redirect('/store?tab=sell');
+        }
+    }
+
+    public function detail(Request $request, string|int $id): Response
+    {
+        $itemId = (int) $id;
+        $userId = (int) (auth()->id() ?? 0);
+
+        $item = StoreItem::find($itemId);
+        if (!$item) {
+            session()->flash('error', 'Store listing not found.');
+            return $this->redirect('/store');
+        }
+
+        try {
+            $pdo = Database::getInstance()->getPdo();
+            if ((int) $item->user_id !== $userId) {
+                $pdo->prepare("UPDATE store_items SET views_count = views_count + 1 WHERE id = :id")
+                    ->execute([':id' => $itemId]);
+                $item->views_count = (int) ($item->views_count ?? 0) + 1;
+            }
+        } catch (\Throwable) {}
+
+        $seller   = User::find((int) $item->user_id);
+        $buyer    = !empty($item->buyer_id) ? User::find((int) $item->buyer_id) : null;
+        $savedIds = SavedItem::savedIdsForUser($userId, 'store');
+
+        return $this->view('store.detail', [
+            'title'    => $item->title . ' – Vicinity Store',
+            'item'     => $item,
+            'seller'   => $seller,
+            'buyer'    => $buyer,
+            'isSaved'  => isset($savedIds[$itemId]),
+            'isOwner'  => $userId > 0 && (int) $item->user_id === $userId,
+        ]);
+    }
+
+    /**
+     * POST /api/store/:id/buy
+     * Lets a buyer purchase/claim an active listing. Blocks buying your own listing!
+     */
+    public function buy(Request $request, string|int $id): Response
+    {
+        if (!auth()->check()) {
+            return $this->json(['error' => 'Unauthorized'], 401);
+        }
+
+        $itemId = (int) $id;
+        $userId = (int) auth()->id();
+
+        try {
+            $pdo = Database::getInstance()->getPdo();
+            $stmt = $pdo->prepare("SELECT * FROM store_items WHERE id = :id LIMIT 1");
+            $stmt->execute([':id' => $itemId]);
+            $row = $stmt->fetch(\PDO::FETCH_ASSOC);
+
+            if (!$row) {
+                return $this->json(['error' => 'Listing not found.'], 404);
+            }
+            if ((int) $row['user_id'] === $userId) {
+                return $this->json(['error' => 'You cannot buy your own listing.'], 422);
+            }
+            if (($row['status'] ?? 'active') !== 'active') {
+                return $this->json(['error' => 'This item is no longer available.'], 422);
+            }
+
+            $pdo->prepare(
+                "UPDATE store_items SET status = 'sold', buyer_id = :bid, bought_at = NOW(), updated_at = NOW() WHERE id = :id"
+            )->execute([':bid' => $userId, ':id' => $itemId]);
+
+            $buyer = auth()->user();
+            $buyerName = $buyer->name ?? 'A neighbor';
+            NotificationService::notifyUser((int) $row['user_id'], [
+                'title'      => 'Item purchased: ' . $row['title'],
+                'message'    => "{$buyerName} claimed/bought your listing \"{$row['title']}\". Message them to arrange pickup!",
+                'type'       => 'store_sale',
+                'category'   => 'businesses',
+                'icon'       => 'fa-solid fa-bag-shopping',
+                'icon_color' => '#26a65b',
+                'actor_id'   => $userId,
+                'link'       => '/store/' . $itemId,
+            ]);
+
+            return $this->json([
+                'ok'      => true,
+                'status'  => 'sold',
+                'message' => 'Success! You claimed "' . $row['title'] . '". Message the seller to arrange pickup.',
+            ]);
+        } catch (\Throwable) {
+            return $this->json(['error' => 'Could not complete purchase.'], 500);
+        }
+    }
+
+    public function updateStatus(Request $request, string|int $id): Response
+    {
+        if (!auth()->check()) {
+            return $this->json(['error' => 'Unauthorized'], 401);
+        }
+
+        $itemId = (int) $id;
+        $userId = (int) auth()->id();
+        $status = strtolower(trim((string) ($request->post('status') ?? $request->json('status') ?? '')));
+
+        if (!in_array($status, ['active', 'reserved', 'sold'], true)) {
+            return $this->json(['error' => 'Invalid status.'], 422);
+        }
+
+        $item = StoreItem::find($itemId);
+        if (!$item || (int) $item->user_id !== $userId) {
+            return $this->json(['error' => 'Only the seller can update this listing.'], 403);
+        }
+
+        $item->update(['status' => $status]);
+        return $this->json(['ok' => true, 'status' => $status]);
+    }
+
+    public function destroy(Request $request, string|int $id): Response
+    {
+        if (!auth()->check()) {
+            return $this->json(['error' => 'Unauthorized'], 401);
+        }
+
+        $itemId = (int) $id;
+        $userId = (int) auth()->id();
+
+        $item = StoreItem::find($itemId);
+        if (!$item || (int) $item->user_id !== $userId) {
+            return $this->json(['error' => 'Only the seller can delete this listing.'], 403);
+        }
+
+        Database::getInstance()->table('store_items')->where('id', $itemId)->delete();
+        return $this->json(['ok' => true, 'redirect' => '/store']);
+    }
+
+    // ── Giveaways API ────────────────────────────────────────────────────────
+
+    public function feedGiveaways(Request $request): Response
+    {
+        if (!auth()->check()) {
+            return $this->json(['error' => 'Unauthorized'], 401);
+        }
+        $data = self::fetchGiveaways((int) auth()->id());
+        return $this->json(array_merge(['ok' => true], $data));
+    }
+
+    public function storeGiveaway(Request $request): Response
+    {
+        if (!auth()->check()) {
+            return $this->json(['error' => 'Unauthorized'], 401);
+        }
+
+        $userId      = (int) auth()->id();
+        $user        = auth()->user();
+        $title       = trim((string) ($request->post('title') ?? $request->json('title') ?? ''));
+        $prizeName   = trim((string) ($request->post('prize_name') ?? $request->json('prize_name') ?? ''));
+        $description = trim((string) ($request->post('description') ?? $request->json('description') ?? ''));
+        $category    = trim((string) ($request->post('category') ?? $request->json('category') ?? 'Other'));
+        $location    = trim((string) ($request->post('location') ?? $request->json('location') ?? ''));
+        $maxWinners  = max(1, min(10, (int) ($request->post('max_winners') ?? $request->json('max_winners') ?? 1)));
+        $endsAtRaw   = trim((string) ($request->post('ends_at') ?? $request->json('ends_at') ?? ''));
+
+        if (mb_strlen($title) < 3 || $prizeName === '' || $location === '') {
+            return $this->json(['error' => 'Please enter a giveaway title, prize name, and pickup location.'], 422);
+        }
+        if ($description === '') {
+            $description = "Join for a chance to win {$prizeName}!";
+        }
+
+        $endsAt = null;
+        if ($endsAtRaw !== '') {
+            $ts = strtotime($endsAtRaw);
+            if ($ts !== false) {
+                $endsAt = date('Y-m-d H:i:s', $ts);
+            }
+        }
+
+        $uploaded = $this->handleMultiUpload('image', $userId);
+        $imageUrl = $uploaded[0] ?? null;
+
+        try {
+            $pdo = Database::getInstance()->getPdo();
+            $pdo->prepare(
+                "INSERT INTO store_giveaways (user_id, title, prize_name, description, category, location, image_url, max_winners, ends_at, status, created_at, updated_at)
+                 VALUES (:uid, :t, :p, :d, :c, :loc, :img, :mw, :ea, 'active', NOW(), NOW())"
+            )->execute([
+                ':uid' => $userId,
+                ':t'   => mb_substr($title, 0, 160),
+                ':p'   => mb_substr($prizeName, 0, 160),
+                ':d'   => $description,
+                ':c'   => $category,
+                ':loc' => mb_substr($location, 0, 255),
+                ':img' => $imageUrl,
+                ':mw'  => $maxWinners,
+                ':ea'  => $endsAt,
+            ]);
+
+            $recipients = NotificationService::communityNeighborIds($userId);
+            NotificationService::notifyUsers($recipients, [
+                'title'      => 'New Giveaway: ' . $title,
+                'message'    => ($user->name ?? 'A neighbor') . " is giving away \"{$prizeName}\" in the Vicinity Store!",
+                'type'       => 'store_giveaway',
+                'category'   => 'businesses',
+                'icon'       => 'fa-solid fa-gift',
+                'icon_color' => '#26a65b',
+                'actor_id'   => $userId,
+                'link'       => '/store?tab=giveaways',
+            ]);
+
+            return $this->json(array_merge(['ok' => true, 'message' => 'Giveaway published!'], self::fetchGiveaways($userId)), 201);
+        } catch (\Throwable) {
+            return $this->json(['error' => 'Could not create giveaway.'], 500);
+        }
+    }
+
+    public function joinGiveaway(Request $request, string|int $id): Response
+    {
+        if (!auth()->check()) {
+            return $this->json(['error' => 'Unauthorized'], 401);
+        }
+
+        $gaId   = (int) $id;
+        $userId = (int) auth()->id();
+
+        try {
+            $pdo = Database::getInstance()->getPdo();
+            $stmt = $pdo->prepare("SELECT * FROM store_giveaways WHERE id = :id LIMIT 1");
+            $stmt->execute([':id' => $gaId]);
+            $ga = $stmt->fetch(\PDO::FETCH_ASSOC);
+
+            if (!$ga) {
+                return $this->json(['error' => 'Giveaway not found.'], 404);
+            }
+            if (($ga['status'] ?? 'active') !== 'active') {
+                return $this->json(['error' => 'This giveaway has already ended.'], 422);
+            }
+            if ((int) $ga['user_id'] === $userId) {
+                return $this->json(['error' => 'You cannot join a giveaway you are hosting.'], 422);
+            }
+
+            $chk = $pdo->prepare("SELECT id FROM store_giveaway_entries WHERE giveaway_id = :gid AND user_id = :uid LIMIT 1");
+            $chk->execute([':gid' => $gaId, ':uid' => $userId]);
+            $existing = $chk->fetchColumn();
+
+            if ($existing) {
+                $pdo->prepare("DELETE FROM store_giveaway_entries WHERE id = :id")->execute([':id' => (int) $existing]);
+                $msg = 'You left this giveaway.';
+            } else {
+                $pdo->prepare(
+                    "INSERT INTO store_giveaway_entries (giveaway_id, user_id, is_winner, created_at) VALUES (:gid, :uid, 0, NOW())"
+                )->execute([':gid' => $gaId, ':uid' => $userId]);
+                $msg = 'You joined the giveaway! Good luck!';
+            }
+
+            return $this->json(array_merge(['ok' => true, 'message' => $msg], self::fetchGiveaways($userId)));
+        } catch (\Throwable) {
+            return $this->json(['error' => 'Could not update giveaway entry.'], 500);
+        }
+    }
+
+    public function drawGiveaway(Request $request, string|int $id): Response
+    {
+        if (!auth()->check()) {
+            return $this->json(['error' => 'Unauthorized'], 401);
+        }
+
+        $gaId   = (int) $id;
+        $userId = (int) auth()->id();
+
+        try {
+            $pdo = Database::getInstance()->getPdo();
+            $stmt = $pdo->prepare("SELECT * FROM store_giveaways WHERE id = :id LIMIT 1");
+            $stmt->execute([':id' => $gaId]);
+            $ga = $stmt->fetch(\PDO::FETCH_ASSOC);
+
+            if (!$ga) {
+                return $this->json(['error' => 'Giveaway not found.'], 404);
+            }
+            if ((int) $ga['user_id'] !== $userId) {
+                return $this->json(['error' => 'Only the giveaway host can draw winners.'], 403);
+            }
+            if (($ga['status'] ?? 'active') !== 'active') {
+                return $this->json(['error' => 'Winners have already been drawn for this giveaway.'], 422);
+            }
+
+            $eStmt = $pdo->prepare("SELECT id, user_id FROM store_giveaway_entries WHERE giveaway_id = :gid");
+            $eStmt->execute([':gid' => $gaId]);
+            $entries = $eStmt->fetchAll(\PDO::FETCH_ASSOC);
+
+            if (empty($entries)) {
+                return $this->json(['error' => 'No participants have joined yet — wait for entries before drawing.'], 422);
+            }
+
+            shuffle($entries);
+            $maxW = max(1, (int) ($ga['max_winners'] ?? 1));
+            $winners = array_slice($entries, 0, min($maxW, count($entries)));
+
+            $markStmt = $pdo->prepare("UPDATE store_giveaway_entries SET is_winner = 1 WHERE id = :eid");
+            foreach ($winners as $w) {
+                $markStmt->execute([':eid' => (int) $w['id']]);
+                NotificationService::notifyUser((int) $w['user_id'], [
+                    'title'      => 'You won a giveaway! 🎉',
+                    'message'    => "Congratulations! You won \"{$ga['prize_name']}\" in \"{$ga['title']}\". Message the host to claim it!",
+                    'type'       => 'giveaway_winner',
+                    'category'   => 'businesses',
+                    'icon'       => 'fa-solid fa-trophy',
+                    'icon_color' => '#f59e0b',
+                    'actor_id'   => $userId,
+                    'link'       => '/store?tab=giveaways',
+                ]);
+            }
+
+            $pdo->prepare("UPDATE store_giveaways SET status = 'ended', ended_at = NOW(), updated_at = NOW() WHERE id = :id")
+                ->execute([':id' => $gaId]);
+
+            return $this->json(array_merge([
+                'ok'      => true,
+                'message' => count($winners) . ' winner' . (count($winners) === 1 ? '' : 's') . ' selected and notified!',
+            ], self::fetchGiveaways($userId)));
+        } catch (\Throwable) {
+            return $this->json(['error' => 'Could not draw winners.'], 500);
+        }
+    }
+
+    /**
+     * @return array{active: array<int, array<string, mixed>>, past: array<int, array<string, mixed>>}
+     */
+    public static function fetchGiveaways(int $viewerId): array
+    {
+        try {
+            $pdo = Database::getInstance()->getPdo();
+            $rows = $pdo->query(
+                "SELECT g.*, u.name AS host_name, u.avatar AS host_avatar, u.is_verified AS host_verified
+                   FROM store_giveaways g
+                   JOIN users u ON u.id = g.user_id
+                  ORDER BY FIELD(g.status, 'active', 'ended'), g.created_at DESC, g.id DESC"
+            )->fetchAll(\PDO::FETCH_ASSOC);
+
+            $entriesStmt = $pdo->query(
+                "SELECT e.giveaway_id, e.user_id, e.is_winner, u.name, u.avatar, u.handle
+                   FROM store_giveaway_entries e
+                   JOIN users u ON u.id = e.user_id
+                  ORDER BY e.is_winner DESC, e.created_at ASC"
+            );
+            $byGa = [];
+            foreach ($entriesStmt->fetchAll(\PDO::FETCH_ASSOC) as $er) {
+                $byGa[(int) $er['giveaway_id']][] = $er;
+            }
+
+            $active = [];
+            $past   = [];
+
+            foreach ($rows as $r) {
+                $gid     = (int) $r['id'];
+                $entries = $byGa[$gid] ?? [];
+                $joined  = false;
+                $winners = [];
+                foreach ($entries as $e) {
+                    if ((int) $e['user_id'] === $viewerId) {
+                        $joined = true;
+                    }
+                    if (!empty($e['is_winner'])) {
+                        $wName = (string) $e['name'];
+                        $winners[] = [
+                            'id'       => (int) $e['user_id'],
+                            'name'     => $wName,
+                            'initials' => strtoupper(mb_substr($wName, 0, 2)),
+                            'avatar'   => $e['avatar'] ?: null,
+                            'handle'   => !empty($e['handle']) ? '@' . ltrim((string) $e['handle'], '@') : null,
+                        ];
+                    }
+                }
+
+                $item = [
+                    'id'              => $gid,
+                    'host_id'         => (int) $r['user_id'],
+                    'is_host'         => (int) $r['user_id'] === $viewerId,
+                    'host_name'       => (string) $r['host_name'],
+                    'host_initials'   => strtoupper(mb_substr((string) $r['host_name'], 0, 2)),
+                    'host_avatar'     => $r['host_avatar'] ?: null,
+                    'host_verified'   => (bool) ($r['host_verified'] ?? false),
+                    'title'           => (string) $r['title'],
+                    'prize_name'      => (string) $r['prize_name'],
+                    'description'     => (string) $r['description'],
+                    'category'        => (string) $r['category'],
+                    'location'        => (string) $r['location'],
+                    'image_url'       => $r['image_url'] ?: null,
+                    'max_winners'     => (int) ($r['max_winners'] ?? 1),
+                    'ends_label'      => !empty($r['ends_at']) ? date('M j, Y • g:i A', strtotime((string) $r['ends_at'])) : 'Until host draws winner',
+                    'ended_label'     => !empty($r['ended_at']) ? date('M j, Y', strtotime((string) $r['ended_at'])) : '',
+                    'status'          => (string) $r['status'],
+                    'entries_count'   => count($entries),
+                    'has_joined'      => $joined,
+                    'winners'         => $winners,
+                ];
+
+                if ($item['status'] === 'active') {
+                    $active[] = $item;
+                } else {
+                    $past[] = $item;
+                }
+            }
+
+            return ['active' => $active, 'past' => $past];
+        } catch (\Throwable) {
+            return ['active' => [], 'past' => []];
+        }
+    }
+
+    /** @return string[] */
+    private function handleMultiUpload(string $field, int $userId): array
+    {
+        if (empty($_FILES[$field])) {
+            return [];
+        }
+        $files = $_FILES[$field];
+        $uploadRoot = dirname(__DIR__, 2) . '/public/' . self::UPLOAD_DIR;
+        if (!is_dir($uploadRoot)) {
+            mkdir($uploadRoot, 0755, true);
+        }
+
+        $urls = [];
+        $names = is_array($files['name']) ? $files['name'] : [$files['name']];
+        $tmps  = is_array($files['tmp_name']) ? $files['tmp_name'] : [$files['tmp_name']];
+        $errs  = is_array($files['error']) ? $files['error'] : [$files['error']];
+        $sizes = is_array($files['size']) ? $files['size'] : [$files['size']];
+
+        $count = min(count($names), 5);
+        for ($i = 0; $i < $count; $i++) {
+            if (($errs[$i] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) continue;
+            if (($sizes[$i] ?? 0) > self::MAX_SIZE) continue;
+            $tmp = $tmps[$i] ?? '';
+            if (!$tmp || !is_uploaded_file($tmp)) continue;
+
+            $finfo = finfo_open(FILEINFO_MIME_TYPE);
+            $mime  = $finfo ? (string) finfo_file($finfo, $tmp) : '';
+            if ($finfo) finfo_close($finfo);
+            if (!in_array($mime, self::ALLOWED_MIME, true)) continue;
+
+            $ext = match ($mime) {
+                'image/jpeg' => 'jpg',
+                'image/png'  => 'png',
+                'image/gif'  => 'gif',
+                'image/webp' => 'webp',
+                default      => 'jpg',
+            };
+            $filename = 'store_' . $userId . '_' . time() . '_' . bin2hex(random_bytes(4)) . '.' . $ext;
+            if (move_uploaded_file($tmp, $uploadRoot . '/' . $filename)) {
+                $urls[] = '/' . self::UPLOAD_DIR . '/' . $filename;
+            }
+        }
+        return $urls;
+    }
+}

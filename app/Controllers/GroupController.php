@@ -322,7 +322,9 @@ class GroupController extends Controller
             $member  = $this->getMembership($pdo, $communityId, $userId);
             $isMuted = $member ? (bool) $member['is_muted'] : false;
 
-            $sql = "SELECT cm.id, cm.user_id, cm.message, cm.created_at,
+            $sql = "SELECT cm.id, cm.user_id, cm.message, cm.reply_to_id,
+                           cm.attachment_url, cm.attachment_type, cm.attachment_name,
+                           cm.share_type, cm.share_id, cm.edited_at, cm.deleted_at, cm.created_at,
                            u.name
                       FROM community_messages cm
                       JOIN users u ON u.id = cm.user_id
@@ -340,22 +342,55 @@ class GroupController extends Controller
             $stmt->execute($params);
             $rows = $stmt->fetchAll(\PDO::FETCH_ASSOC);
 
-            $messages = array_map(function (array $row): array {
+            $msgIds = array_map(static fn (array $r): int => (int) $r['id'], $rows);
+            $reactMap = MessageShareController::loadReactionsForMessages($pdo, 'community_message_reactions', $msgIds, $userId);
+            $replyMap = [];
+            foreach ($rows as $r) {
+                $replyMap[(int) $r['id']] = [
+                    'id'      => (int) $r['id'],
+                    'name'    => $r['name'],
+                    'message' => !empty($r['deleted_at']) ? 'Message deleted' : (string) $r['message'],
+                ];
+            }
+
+            $typingNames = [];
+            try {
+                $tStmt = $pdo->prepare(
+                    "SELECT u.name FROM typing_states ts
+                       JOIN users u ON u.id = ts.user_id
+                      WHERE ts.scope = 'group' AND ts.target_id = :cid AND ts.user_id != :uid
+                        AND ts.updated_at >= DATE_SUB(NOW(), INTERVAL 6 SECOND)"
+                );
+                $tStmt->execute([':cid' => $communityId, ':uid' => $userId]);
+                $typingNames = $tStmt->fetchAll(\PDO::FETCH_COLUMN);
+            } catch (\Throwable) {}
+
+            $messages = array_map(function (array $row) use ($reactMap, $replyMap): array {
+                $id = (int) $row['id'];
                 return [
-                    'id'         => (int) $row['id'],
-                    'user_id'    => (int) $row['user_id'],
-                    'name'       =>       $row['name'],
-                    'initials'   => strtoupper(substr($row['name'], 0, 2)),
-                    'message'    =>       $row['message'],
-                    'created_at' =>       $row['created_at'],
-                    'time_ago'   => $this->timeAgo($row['created_at']),
+                    'id'              => $id,
+                    'user_id'         => (int) $row['user_id'],
+                    'name'            => $row['name'],
+                    'initials'        => strtoupper(substr($row['name'], 0, 2)),
+                    'message'         => !empty($row['deleted_at']) ? '' : (string) $row['message'],
+                    'deleted'         => !empty($row['deleted_at']),
+                    'edited'          => !empty($row['edited_at']),
+                    'reply_to'        => (!empty($row['reply_to_id']) && isset($replyMap[(int) $row['reply_to_id']])) ? $replyMap[(int) $row['reply_to_id']] : null,
+                    'attachment_url'  => !empty($row['deleted_at']) ? null : ($row['attachment_url'] ?? null),
+                    'attachment_type' => !empty($row['deleted_at']) ? null : ($row['attachment_type'] ?? null),
+                    'attachment_name' => !empty($row['deleted_at']) ? null : ($row['attachment_name'] ?? null),
+                    'share_card'      => MessageShareController::resolveShareCard($row['share_type'] ?? null, !empty($row['share_id']) ? (int) $row['share_id'] : null),
+                    'reactions'       => $reactMap[$id] ?? [],
+                    'created_at'      => $row['created_at'],
+                    'time_ago'        => $this->timeAgo($row['created_at']),
                 ];
             }, $rows);
 
             return $this->json([
-                'banned'   => false,
-                'is_muted' => $isMuted,
-                'messages' => $messages,
+                'banned'       => false,
+                'is_muted'     => $isMuted,
+                'typing_names' => $typingNames,
+                'messages'     => $messages,
             ]);
         } catch (\Throwable) {
             return $this->json(['error' => 'Server error'], 500);
@@ -372,8 +407,15 @@ class GroupController extends Controller
             return $this->json(['error' => 'Unauthorized'], 401);
         }
 
-        $text = trim($request->post('message') ?? '');
-        if ($text === '') {
+        $text           = trim((string) ($request->post('message') ?? $request->json('message') ?? ''));
+        $replyToId      = (int) ($request->post('reply_to_id') ?? $request->json('reply_to_id') ?? 0);
+        $attachmentUrl  = trim((string) ($request->post('attachment_url') ?? $request->json('attachment_url') ?? ''));
+        $attachmentType = trim((string) ($request->post('attachment_type') ?? $request->json('attachment_type') ?? ''));
+        $attachmentName = trim((string) ($request->post('attachment_name') ?? $request->json('attachment_name') ?? ''));
+        $shareType      = strtolower(trim((string) ($request->post('share_type') ?? $request->json('share_type') ?? '')));
+        $shareId        = (int) ($request->post('share_id') ?? $request->json('share_id') ?? 0);
+
+        if ($text === '' && $attachmentUrl === '' && ($shareType === '' || $shareId <= 0)) {
             return $this->json(['error' => 'Message cannot be empty'], 422);
         }
         if (mb_strlen($text) > 1000) {
@@ -405,23 +447,40 @@ class GroupController extends Controller
             }
 
             $newId = $db->table('community_messages')->insert([
-                'community_id' => $communityId,
-                'user_id'      => $userId,
-                'message'      => $text,
-                'created_at'   => $createdAt,
+                'community_id'    => $communityId,
+                'user_id'         => $userId,
+                'message'         => $text,
+                'reply_to_id'     => $replyToId > 0 ? $replyToId : null,
+                'attachment_url'  => $attachmentUrl !== '' ? $attachmentUrl : null,
+                'attachment_type' => $attachmentType !== '' ? $attachmentType : null,
+                'attachment_name' => $attachmentName !== '' ? $attachmentName : null,
+                'share_type'      => in_array($shareType, ['post', 'business', 'event', 'store'], true) ? $shareType : null,
+                'share_id'        => ($shareType !== '' && $shareId > 0) ? $shareId : null,
+                'created_at'      => $createdAt,
             ]);
 
             $user = $db->table('users')->select('name')->find($userId);
             $name = $user['name'] ?? 'Unknown';
 
             return $this->json([
-                'id'         => (int) $newId,
-                'user_id'    => $userId,
-                'name'       => $name,
-                'initials'   => strtoupper(substr($name, 0, 2)),
-                'message'    => $text,
-                'created_at' => $createdAt,
-                'time_ago'   => 'Just now',
+                'id'              => (int) $newId,
+                'user_id'         => $userId,
+                'name'            => $name,
+                'initials'        => strtoupper(substr($name, 0, 2)),
+                'message'         => $text,
+                'deleted'         => false,
+                'edited'          => false,
+                'reply_to'        => null,
+                'attachment_url'  => $attachmentUrl !== '' ? $attachmentUrl : null,
+                'attachment_type' => $attachmentType !== '' ? $attachmentType : null,
+                'attachment_name' => $attachmentName !== '' ? $attachmentName : null,
+                'share_card'      => MessageShareController::resolveShareCard(
+                    in_array($shareType, ['post', 'business', 'event', 'store'], true) ? $shareType : null,
+                    $shareId > 0 ? $shareId : null
+                ),
+                'reactions'       => [],
+                'created_at'      => $createdAt,
+                'time_ago'        => 'Just now',
             ], 201);
         } catch (\Throwable) {
             return $this->json(['error' => 'Server error'], 500);

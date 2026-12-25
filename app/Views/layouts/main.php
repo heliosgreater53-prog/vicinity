@@ -10,6 +10,9 @@
   $layoutSettings   = auth()->check()
     ? \App\Services\UserSettingsService::getForUser((int) auth()->id())
     : ['preferences' => \App\Services\UserSettingsService::defaults()];
+  $layoutCollections = auth()->check()
+    ? \App\Controllers\SavedController::collectionsForUser((int) auth()->id())
+    : [];
   $layoutPrefs      = $layoutSettings['preferences'] ?? \App\Services\UserSettingsService::defaults();
   $layoutThemePref  = (string) ($layoutPrefs['theme'] ?? 'light');
   $layoutDensity    = (string) ($layoutPrefs['density'] ?? 'comfortable');
@@ -210,11 +213,11 @@
         border-color: var(--accent);
       }
 
-      /* Real-Time Slide-In Notification Toast Cards (Bottom Right) */
+      /* Real-Time Slide-In Notification Toast Cards (Bottom Right, above Messages dock) */
       #notifToastStack {
         position: fixed;
-        bottom: 24px;
-        right: 24px;
+        bottom: 64px;
+        right: 20px;
         z-index: 9500;
         display: flex;
         flex-direction: column-reverse;
@@ -446,6 +449,615 @@
         font-size: 10px;
         font-weight: 700;
       }
+
+      /* ── Docked Bottom Messages Bar & Side-by-Side Chat Modal ─────────── */
+      .msg-dock-container {
+        position: fixed;
+        bottom: 0;
+        right: 20px;
+        z-index: 9100;
+        display: flex;
+        flex-direction: row-reverse;
+        align-items: flex-end;
+        gap: 14px;
+        pointer-events: none;
+      }
+      .msg-dock,
+      .msg-chat-popup {
+        pointer-events: auto;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-bottom: none;
+        border-radius: 16px 16px 0 0;
+        box-shadow: 0 -6px 30px rgba(0, 0, 0, 0.14);
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+      }
+      .msg-dock {
+        width: 300px;
+        transform: translateY(0);
+        transition: box-shadow var(--t-normal);
+      }
+      .msg-dock.open {
+        box-shadow: 0 -10px 38px rgba(0, 0, 0, 0.2);
+      }
+      .msg-dock-header,
+      .msg-chat-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 11px 14px;
+        background: linear-gradient(135deg, var(--accent), var(--accent-dark));
+        color: #fff;
+        cursor: pointer;
+        user-select: none;
+        flex-shrink: 0;
+      }
+      .msg-dock-header-left,
+      .msg-chat-header-left {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        min-width: 0;
+      }
+      .msg-dock-icon {
+        position: relative;
+        width: 30px;
+        height: 30px;
+        border-radius: 50%;
+        background: rgba(255, 255, 255, 0.18);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 13px;
+        flex-shrink: 0;
+      }
+      .msg-dock-title {
+        font-size: 14px;
+        font-weight: 700;
+        letter-spacing: -0.01em;
+        line-height: 1.2;
+      }
+      .msg-dock-counter {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 22px;
+        height: 20px;
+        padding: 0 7px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.22);
+        color: #fff;
+        font-size: 11px;
+        font-weight: 700;
+        transition: background var(--t-fast), transform var(--t-fast);
+      }
+      .msg-dock-counter.has-unread {
+        background: #ef4444;
+        box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.35);
+      }
+      .msg-dock-chevron {
+        font-size: 12px;
+        opacity: 0.9;
+        transition: transform 0.3s var(--ease-spring);
+      }
+      .msg-dock.open .msg-dock-chevron,
+      .msg-chat-popup:not(.minimized) .msg-chat-chevron {
+        transform: rotate(180deg);
+      }
+      .msg-dock-body {
+        display: flex;
+        flex-direction: column;
+        max-height: 0;
+        opacity: 0;
+        overflow: hidden;
+        transition: max-height 0.38s cubic-bezier(0.34, 1.32, 0.64, 1), opacity 0.22s ease;
+        background: var(--surface);
+      }
+      .msg-dock.open .msg-dock-body {
+        max-height: 430px;
+        opacity: 1;
+      }
+      .msg-dock-search {
+        padding: 10px 12px;
+        border-bottom: 1px solid var(--border-light);
+        position: relative;
+        flex-shrink: 0;
+        background: var(--surface);
+      }
+      .msg-dock-search-inner {
+        position: relative;
+        display: flex;
+        align-items: center;
+      }
+      .msg-dock-search-inner > i {
+        position: absolute;
+        left: 11px;
+        color: var(--text-3);
+        font-size: 12px;
+        pointer-events: none;
+      }
+      .msg-dock-search-input {
+        width: 100%;
+        padding: 8px 28px 8px 31px;
+        border-radius: 999px;
+        border: 1.5px solid var(--border);
+        background: var(--surface-2);
+        color: var(--text-1);
+        font-size: 12.5px;
+        font-family: inherit;
+        transition: border-color var(--t-fast), background var(--t-fast);
+      }
+      .msg-dock-search-input:focus {
+        outline: none;
+        border-color: var(--accent);
+        background: var(--surface);
+      }
+      .msg-dock-search-clear {
+        position: absolute;
+        right: 8px;
+        border: none;
+        background: transparent;
+        color: var(--text-3);
+        cursor: pointer;
+        font-size: 11px;
+        padding: 3px;
+        border-radius: 50%;
+        display: none;
+      }
+      .msg-dock-search-clear:hover {
+        color: var(--text-1);
+        background: var(--surface-3);
+      }
+      .msg-dock-list {
+        flex: 1;
+        overflow-y: auto;
+        max-height: 360px;
+        padding: 6px;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+      .msg-dock-contact {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 9px 10px;
+        border-radius: 12px;
+        cursor: pointer;
+        border-left: 3px solid transparent;
+        transition: background var(--t-fast), border-color var(--t-fast);
+      }
+      .msg-dock-contact:hover {
+        background: var(--surface-2);
+      }
+      .msg-dock-contact.active {
+        background: var(--accent-light);
+        border-left-color: var(--accent);
+      }
+      .msg-dock-avatar {
+        position: relative;
+        width: 40px;
+        height: 40px;
+        border-radius: 50%;
+        flex-shrink: 0;
+      }
+      .msg-dock-avatar-inner {
+        width: 100%;
+        height: 100%;
+        border-radius: 50%;
+        background: linear-gradient(135deg, var(--accent), var(--accent-dark));
+        color: #fff;
+        font-size: 13px;
+        font-weight: 700;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        overflow: hidden;
+      }
+      .msg-dock-avatar-inner img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+      }
+      .msg-dock-contact-main {
+        flex: 1;
+        min-width: 0;
+      }
+      .msg-dock-contact-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+      }
+      .msg-dock-contact-name {
+        font-size: 13.5px;
+        font-weight: 700;
+        color: var(--text-1);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .msg-dock-contact-time {
+        font-size: 10.5px;
+        color: var(--text-3);
+        flex-shrink: 0;
+      }
+      .msg-dock-contact-sub {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        margin-top: 2px;
+      }
+      .msg-dock-contact-preview {
+        font-size: 12px;
+        color: var(--text-3);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .msg-dock-contact-preview.is-unread {
+        color: var(--text-1);
+        font-weight: 600;
+      }
+
+      /* Side-by-Side Floating Chat Popup */
+      .msg-chat-popup {
+        width: 345px;
+        transform: translateY(110%);
+        opacity: 0;
+        transition: transform 0.36s cubic-bezier(0.34, 1.32, 0.64, 1), opacity 0.2s ease;
+      }
+      .msg-chat-popup[hidden] {
+        display: none;
+      }
+      .msg-chat-popup.open {
+        transform: translateY(0);
+        opacity: 1;
+      }
+      .msg-chat-avatar {
+        position: relative;
+        width: 32px;
+        height: 32px;
+        border-radius: 50%;
+        flex-shrink: 0;
+      }
+      .msg-chat-avatar-inner {
+        width: 100%;
+        height: 100%;
+        border-radius: 50%;
+        background: rgba(255, 255, 255, 0.24);
+        color: #fff;
+        font-size: 11.5px;
+        font-weight: 700;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        overflow: hidden;
+      }
+      .msg-chat-avatar-inner img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+      }
+      .msg-chat-name-link {
+        color: #fff;
+        text-decoration: none;
+        font-size: 13.5px;
+        font-weight: 700;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        display: block;
+        max-width: 185px;
+      }
+      .msg-chat-name-link:hover {
+        text-decoration: underline;
+      }
+      .msg-chat-hdr-actions {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        flex-shrink: 0;
+      }
+      .msg-chat-hdr-btn {
+        width: 26px;
+        height: 26px;
+        border-radius: 50%;
+        border: none;
+        background: transparent;
+        color: #fff;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        font-size: 12px;
+        transition: background var(--t-fast);
+      }
+      .msg-chat-hdr-btn:hover {
+        background: rgba(255, 255, 255, 0.2);
+      }
+      .msg-chat-body {
+        display: flex;
+        flex-direction: column;
+        height: 390px;
+        background: var(--surface);
+        transition: height 0.3s cubic-bezier(0.34, 1.32, 0.64, 1), opacity 0.18s ease;
+        overflow: hidden;
+      }
+      .msg-chat-popup.minimized .msg-chat-body {
+        height: 0;
+        opacity: 0;
+      }
+      .msg-chat-popup .msg-messages {
+        flex: 1;
+        overflow-y: auto;
+        padding: 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        background: var(--surface-2);
+      }
+      .msg-chat-popup .message {
+        display: flex;
+        flex-direction: column;
+        max-width: 82%;
+      }
+      .msg-chat-popup .message.sent {
+        align-self: flex-end;
+        align-items: flex-end;
+      }
+      .msg-chat-popup .message.received {
+        align-self: flex-start;
+        align-items: flex-start;
+      }
+      .msg-chat-popup .msg-bubble {
+        padding: 8px 12px;
+        border-radius: 15px;
+        font-size: 13px;
+        line-height: 1.45;
+        word-break: break-word;
+      }
+      .msg-chat-popup .message.sent .msg-bubble {
+        background: var(--accent);
+        color: #fff;
+        border-bottom-right-radius: 4px;
+      }
+      .msg-chat-popup .message.received .msg-bubble {
+        background: var(--surface);
+        color: var(--text-1);
+        border: 1px solid var(--border-light);
+        border-bottom-left-radius: 4px;
+      }
+      .msg-chat-popup .msg-time {
+        font-size: 10px;
+        color: var(--text-3);
+        margin-top: 2px;
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        flex-wrap: wrap;
+      }
+      .msg-chat-popup .msg-actions-row {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        opacity: 0;
+        transition: opacity var(--t-fast);
+      }
+      .msg-chat-popup .message:hover .msg-actions-row,
+      .msg-chat-popup .message:focus-within .msg-actions-row {
+        opacity: 1;
+      }
+      .msg-typing-indicator {
+        display: none;
+        align-items: center;
+        gap: 6px;
+        padding: 5px 12px;
+        font-size: 11.5px;
+        font-weight: 600;
+        color: var(--accent);
+        background: var(--surface-2);
+        border-top: 1px solid var(--border-light);
+      }
+      .msg-typing-dots {
+        display: inline-flex;
+        gap: 3px;
+      }
+      .msg-typing-dots span {
+        width: 5px;
+        height: 5px;
+        border-radius: 50%;
+        background: var(--accent);
+        animation: msgDotBounce 1.2s infinite ease-in-out;
+      }
+      .msg-typing-dots span:nth-child(2) { animation-delay: 0.15s; }
+      .msg-typing-dots span:nth-child(3) { animation-delay: 0.3s; }
+      @keyframes msgDotBounce {
+        0%, 80%, 100% { transform: scale(0.7); opacity: 0.4; }
+        40% { transform: scale(1.1); opacity: 1; }
+      }
+      .msg-chat-composer-bar {
+        display: none;
+        padding: 6px 12px;
+        font-size: 11.5px;
+        color: var(--text-1);
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+        border-top: 1px solid var(--border-light);
+      }
+      .msg-chat-composer-bar.reply { background: var(--accent-light); }
+      .msg-chat-composer-bar.attach { background: var(--surface-2); }
+      .msg-chat-input-area {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        padding: 9px 10px;
+        border-top: 1px solid var(--border-light);
+        background: var(--surface);
+        flex-shrink: 0;
+      }
+      .msg-chat-attach-btn {
+        width: 32px;
+        height: 32px;
+        border-radius: 50%;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        color: var(--text-2);
+        cursor: pointer;
+        flex-shrink: 0;
+        transition: background var(--t-fast), color var(--t-fast);
+      }
+      .msg-chat-attach-btn:hover {
+        background: var(--accent-light);
+        color: var(--accent);
+      }
+      .msg-chat-input {
+        flex: 1;
+        min-width: 0;
+        padding: 8px 13px;
+        border-radius: 999px;
+        border: 1.5px solid var(--border);
+        background: var(--surface-2);
+        color: var(--text-1);
+        font-size: 13px;
+        font-family: inherit;
+        transition: border-color var(--t-fast), background var(--t-fast);
+      }
+      .msg-chat-input:focus {
+        outline: none;
+        border-color: var(--accent);
+        background: var(--surface);
+      }
+      .msg-chat-send-btn {
+        width: 34px;
+        height: 34px;
+        border-radius: 50%;
+        border: none;
+        background: var(--accent);
+        color: #fff;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        flex-shrink: 0;
+        font-size: 13px;
+        transition: background var(--t-fast), transform var(--t-fast);
+      }
+      .msg-chat-send-btn:hover:not(:disabled) {
+        background: var(--accent-dark);
+        transform: scale(1.06);
+      }
+      .msg-chat-send-btn:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+      }
+      @media (max-width: 768px) {
+        .msg-dock-container {
+          right: 10px;
+          left: 10px;
+          bottom: 68px;
+          justify-content: flex-end;
+        }
+        .msg-dock {
+          width: min(100%, 300px);
+        }
+        .msg-chat-popup {
+          position: fixed;
+          left: 10px;
+          right: 10px;
+          bottom: 68px;
+          width: auto;
+          z-index: 9120;
+        }
+      }
+
+      /* Header Store Link */
+      .header-store-link {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 7px 13px;
+        border-radius: var(--r-full);
+        border: 1px solid var(--border);
+        background: var(--surface-2);
+        color: var(--text-1);
+        font-size: 13px;
+        font-weight: 600;
+        text-decoration: none;
+        transition: all var(--t-fast);
+        white-space: nowrap;
+      }
+      .header-store-link i {
+        color: var(--accent);
+        font-size: 13px;
+      }
+      .header-store-link:hover,
+      .header-store-link.active {
+        background: var(--accent-light);
+        border-color: var(--accent);
+        color: var(--accent-dark);
+      }
+      [data-theme="dark"] .header-store-link:hover,
+      [data-theme="dark"] .header-store-link.active {
+        color: #4ade80;
+      }
+      @media (max-width: 640px) {
+        .header-store-link span { display: none; }
+        .header-store-link { padding: 8px 10px; }
+      }
+
+      /* Save-to-Folder Popover (beside clicked Save button) */
+      .save-folder-popover {
+        position: fixed;
+        z-index: 9550;
+        width: 245px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--r-lg);
+        box-shadow: var(--shadow-xl);
+        padding: 8px;
+      }
+      .save-folder-popover[hidden] { display: none; }
+      .save-folder-pop-title {
+        padding: 6px 8px 6px;
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: var(--text-3);
+        border-bottom: 1px solid var(--border-light);
+        margin-bottom: 4px;
+      }
+      .save-folder-opt {
+        width: 100%;
+        border: none;
+        background: transparent;
+        color: var(--text-1);
+        font-family: inherit;
+        font-size: 13px;
+        font-weight: 600;
+        padding: 8px 10px;
+        border-radius: var(--r-sm);
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        cursor: pointer;
+        text-align: left;
+        transition: background var(--t-fast);
+      }
+      .save-folder-opt:hover { background: var(--accent-light); color: var(--accent-dark); }
+      [data-theme="dark"] .save-folder-opt:hover { color: #4ade80; }
+      .save-folder-opt.danger { color: var(--danger); }
+      .save-folder-opt.danger:hover { background: var(--danger-light); color: var(--danger); }
+      .save-folder-divider { height: 1px; background: var(--border-light); margin: 4px 0; }
     </style>
     <link
       rel="stylesheet"
@@ -514,6 +1126,10 @@
                 <i class="fa-solid fa-store"></i>
                 <span>Business</span>
               </a>
+              <a href="/store/create" class="create-item" role="menuitem">
+                <i class="fa-solid fa-bag-shopping"></i>
+                <span>Store Listing</span>
+              </a>
               <div class="create-divider"></div>
               <a href="/community/create" class="create-item" role="menuitem">
                 <i class="fa-solid fa-people-roof"></i>
@@ -521,6 +1137,10 @@
               </a>
             </div>
           </div>
+          <a href="/store" class="header-store-link<?= str_starts_with($currentUri, '/store') ? ' active' : '' ?>" aria-label="Store" title="Vicinity Store">
+            <i class="fa-solid fa-bag-shopping"></i>
+            <span>Store</span>
+          </a>
           <button
             class="messenger-btn"
             id="messengerToggle"
@@ -637,6 +1257,9 @@
         <a href="/businesses" class="<?= str_starts_with($currentUri, '/businesses') ? 'current' : '' ?>">
           <i class="fa-solid fa-store"></i>Business
         </a>
+        <a href="/news" class="<?= str_starts_with($currentUri, '/news') || str_starts_with($currentUri, '/pulse') ? 'current' : '' ?>">
+          <i class="fa-solid fa-newspaper"></i>News
+        </a>
         <a href="/community" class="<?= str_starts_with($currentUri, '/community') ? 'current' : '' ?>">
           <i class="fa-solid fa-people-roof"></i>Communities
         </a>
@@ -649,6 +1272,9 @@
         </a>
         <a href="/saved" class="<?= $currentUri === '/saved' ? 'current' : '' ?>">
           <i class="fa-solid fa-bookmark"></i>Saved
+        </a>
+        <a href="/verification" class="<?= str_starts_with($currentUri, '/verification') ? 'current' : '' ?>">
+          <i class="fa-solid fa-circle-check"></i>Verification
         </a>
         <a href="/settings" class="<?= $currentUri === '/settings' ? 'current' : '' ?>">
           <i class="fa-solid fa-gear"></i>Settings
@@ -731,6 +1357,9 @@
           <a href="/businesses" class="<?= str_starts_with($currentUri, '/businesses') ? 'current' : '' ?>">
             <i class="fa-solid fa-store"></i>Business
           </a>
+          <a href="/news" class="<?= str_starts_with($currentUri, '/news') || str_starts_with($currentUri, '/pulse') ? 'current' : '' ?>">
+            <i class="fa-solid fa-newspaper"></i>News
+          </a>
           <a href="/community" class="<?= str_starts_with($currentUri, '/community') ? 'current' : '' ?>">
             <i class="fa-solid fa-people-roof"></i>Communities
           </a>
@@ -743,6 +1372,9 @@
           </a>
           <a href="/saved" class="<?= $currentUri === '/saved' ? 'current' : '' ?>">
             <i class="fa-solid fa-bookmark"></i>Saved
+          </a>
+          <a href="/verification" class="<?= str_starts_with($currentUri, '/verification') ? 'current' : '' ?>">
+            <i class="fa-solid fa-circle-check"></i>Verification
           </a>
           <a href="/settings" class="<?= $currentUri === '/settings' ? 'current' : '' ?>">
             <i class="fa-solid fa-gear"></i>Settings
@@ -772,36 +1404,132 @@
       </div>
     </aside>
 
-    <!-- Messenger Popup Window -->
-    <div class="msg-window" id="msgWindow">
-      <div class="msg-header">
-        <div class="msg-title">
-          <i class="fa-solid fa-comments"></i>
-          <div>
-            <div id="msgHeaderName">Messenger</div>
-            <div class="msg-header-status" id="msgHeaderStatus" style="display:none;">
-              <span class="msg-status-dot" id="msgHeaderStatusDot"></span>
-              <span id="msgHeaderStatusText">Offline</span>
+    <!-- Docked Bottom Messages Bar + Side-by-Side Chat Modal -->
+    <?php if (auth()->check()): ?>
+    <div class="msg-dock-container" id="msgDockContainer">
+      <!-- Far-right resting dock: Messages + counter (springs up when clicked) -->
+      <section class="msg-dock" id="msgDock" aria-label="Messages">
+        <div class="msg-dock-header" id="msgDockToggle" role="button" tabindex="0" aria-expanded="false" aria-controls="msgDockBody">
+          <div class="msg-dock-header-left">
+            <span class="msg-dock-icon">
+              <i class="fa-solid fa-comment-dots"></i>
+            </span>
+            <span class="msg-dock-title">Messages</span>
+            <span class="msg-dock-counter" id="msgDockCounter" title="Friends / unread count">0</span>
+          </div>
+          <i class="fa-solid fa-chevron-up msg-dock-chevron" aria-hidden="true"></i>
+        </div>
+        <div class="msg-dock-body" id="msgDockBody">
+          <div class="msg-dock-search">
+            <div class="msg-dock-search-inner">
+              <i class="fa-solid fa-magnifying-glass"></i>
+              <input
+                type="text"
+                class="msg-dock-search-input"
+                id="msgContactSearch"
+                placeholder="Search by name or @handle..."
+                autocomplete="off"
+                aria-label="Search friends by name or handle"
+              />
+              <button type="button" class="msg-dock-search-clear" id="msgContactSearchClear" aria-label="Clear search">
+                <i class="fa-solid fa-xmark"></i>
+              </button>
             </div>
           </div>
+          <div class="msg-dock-list" id="msgContacts"></div>
         </div>
-        <button class="msg-close" id="msgClose" aria-label="Close messenger">&times;</button>
-      </div>
-      <div class="msg-content">
-        <div class="msg-contacts" id="msgContacts"></div>
-        <div class="msg-chat">
-          <div class="msg-messages" id="msgMessages">
-            <div class="msg-empty-state">Select a friend to start chatting in real time.</div>
+      </section>
+
+      <!-- Side-by-side chat modal (opens to the left of Messages dock when a contact is clicked) -->
+      <section class="msg-chat-popup" id="msgChatPopup" aria-label="Direct chat" hidden>
+        <div class="msg-chat-header" id="msgChatHeader">
+          <div class="msg-chat-header-left">
+            <div class="msg-chat-avatar">
+              <div class="msg-chat-avatar-inner" id="msgChatAvatar">?</div>
+              <span class="contact-online-dot" id="msgChatAvatarDot"></span>
+            </div>
+            <div style="min-width:0;">
+              <a href="/people" class="msg-chat-name-link" id="msgHeaderName" onclick="event.stopPropagation();">Chat</a>
+              <div class="msg-header-status" id="msgHeaderStatus">
+                <span class="msg-status-dot" id="msgHeaderStatusDot"></span>
+                <span id="msgHeaderStatusText">Offline</span>
+              </div>
+            </div>
           </div>
-          <div class="msg-input-area">
-            <input type="text" id="msgInput" placeholder="Type a message..." />
-            <button id="msgSend" aria-label="Send message">
+          <div class="msg-chat-hdr-actions">
+            <button type="button" class="msg-chat-hdr-btn" id="msgChatMinimize" aria-label="Minimize chat" title="Minimize">
+              <i class="fa-solid fa-chevron-down msg-chat-chevron"></i>
+            </button>
+            <button type="button" class="msg-chat-hdr-btn" id="msgClose" aria-label="Close chat" title="Close">
+              <i class="fa-solid fa-xmark"></i>
+            </button>
+          </div>
+        </div>
+        <div class="msg-chat-body" id="msgChatBody">
+          <div class="msg-messages" id="msgMessages">
+            <div class="msg-empty-state">Select a friend from Messages to start chatting.</div>
+          </div>
+          <div class="msg-typing-indicator" id="msgTypingBar">
+            <span class="msg-typing-dots"><span></span><span></span><span></span></span>
+            <span>Typing...</span>
+          </div>
+          <div class="msg-chat-composer-bar reply" id="msgReplyBar">
+            <span id="msgReplyText" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></span>
+            <button type="button" id="msgReplyCancel" style="border:none;background:transparent;color:var(--text-2);cursor:pointer;"><i class="fa-solid fa-xmark"></i></button>
+          </div>
+          <div class="msg-chat-composer-bar attach" id="msgAttachBar">
+            <span id="msgAttachText" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></span>
+            <button type="button" id="msgAttachCancel" style="border:none;background:transparent;color:#ef4444;cursor:pointer;"><i class="fa-solid fa-xmark"></i></button>
+          </div>
+          <div class="msg-chat-input-area">
+            <label for="msgAttachInput" class="msg-chat-attach-btn" title="Attach photo, audio, or file">
+              <i class="fa-solid fa-paperclip"></i>
+              <input type="file" id="msgAttachInput" accept="image/*,audio/*,.pdf,.txt" style="display:none;" />
+            </label>
+            <input type="text" class="msg-chat-input" id="msgInput" placeholder="Write a message..." />
+            <button type="button" class="msg-chat-send-btn" id="msgSend" aria-label="Send message">
               <i class="fa-solid fa-paper-plane"></i>
             </button>
           </div>
         </div>
+      </section>
+    </div>
+    <?php endif; ?>
+
+    <!-- Global External Share Modal -->
+    <div id="globalExtShareOverlay" style="position:fixed;inset:0;z-index:9600;background:rgba(15,23,42,.55);backdrop-filter:blur(3px);display:none;align-items:center;justify-content:center;padding:16px;">
+      <div style="width:100%;max-width:440px;background:var(--surface);border:1px solid var(--border);border-radius:18px;box-shadow:0 24px 60px rgba(0,0,0,.3);overflow:hidden;">
+        <div style="display:flex;align-items:center;justify-content:space-between;padding:14px 18px;border-bottom:1px solid var(--border-light);">
+          <h3 style="margin:0;font-size:16px;color:var(--text-1);"><i class="fa-solid fa-share-nodes" style="color:var(--accent);margin-right:6px;"></i>Share</h3>
+          <button type="button" id="extShareClose" style="width:30px;height:30px;border-radius:50%;border:1px solid var(--border);background:var(--surface-2);color:var(--text-1);cursor:pointer;"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+        <div style="padding:18px;">
+          <div id="extShareTitle" style="font-size:13.5px;font-weight:700;color:var(--text-1);margin-bottom:12px;"></div>
+          <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:14px;">
+            <a id="extShareWa" href="#" target="_blank" rel="noopener" style="display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 6px;border-radius:12px;background:rgba(37,211,102,.12);color:#16a34a;text-decoration:none;font-size:11.5px;font-weight:700;">
+              <i class="fa-brands fa-whatsapp" style="font-size:20px;"></i><span>WhatsApp</span>
+            </a>
+            <a id="extShareX" href="#" target="_blank" rel="noopener" style="display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 6px;border-radius:12px;background:var(--surface-2);color:var(--text-1);text-decoration:none;font-size:11.5px;font-weight:700;">
+              <i class="fa-brands fa-x-twitter" style="font-size:20px;"></i><span>X</span>
+            </a>
+            <a id="extShareFb" href="#" target="_blank" rel="noopener" style="display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 6px;border-radius:12px;background:rgba(24,119,242,.12);color:#1877f2;text-decoration:none;font-size:11.5px;font-weight:700;">
+              <i class="fa-brands fa-facebook" style="font-size:20px;"></i><span>Facebook</span>
+            </a>
+            <button type="button" id="extShareNative" style="display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 6px;border-radius:12px;border:none;background:var(--accent-light);color:var(--accent-dark);cursor:pointer;font-family:inherit;font-size:11.5px;font-weight:700;">
+              <i class="fa-solid fa-paper-plane" style="font-size:18px;"></i><span>More</span>
+            </button>
+          </div>
+          <div style="display:flex;gap:8px;">
+            <input type="text" id="extShareUrlInput" readonly style="flex:1;padding:9px 12px;border-radius:10px;border:1.5px solid var(--border);background:var(--surface-2);color:var(--text-1);font-size:12.5px;" />
+            <button type="button" id="extShareCopyBtn" style="padding:9px 14px;border:none;border-radius:10px;background:var(--accent);color:#fff;font-weight:700;cursor:pointer;">Copy</button>
+          </div>
+          <div id="extShareFeedback" style="font-size:12px;font-weight:600;margin-top:8px;min-height:16px;color:#16a34a;"></div>
+        </div>
       </div>
     </div>
+
+    <!-- Save-to-Folder Popover (opens beside Save button when user has custom folders) -->
+    <div id="saveFolderPopover" class="save-folder-popover" role="menu" hidden></div>
 
     <!-- Global Real-Time Slide-In Notification Container -->
     <div id="notifToastStack" aria-live="polite" aria-label="Live notifications"></div>
@@ -830,24 +1558,34 @@
         document.addEventListener("keydown", function (e) { if (e.key === "Escape") wrapper.classList.remove("open"); });
       })();
 
-      // Real-Time Friend Messenger & Online Presence
+      // Real-Time Docked Messages Bar & Side-by-Side Chat Modal
       (function () {
-        var authUserId  = <?= auth()->check() ? (int) auth()->id() : 0 ?>;
-        var csrfToken   = "<?= csrf_token() ?>";
-        var toggleBtn   = document.getElementById("messengerToggle");
-        var msgBadge    = toggleBtn ? toggleBtn.querySelector(".msg-badge") : null;
-        var msgWindow   = document.getElementById("msgWindow");
-        var closeBtn    = document.getElementById("msgClose");
-        var contactsEl  = document.getElementById("msgContacts");
-        var messagesEl  = document.getElementById("msgMessages");
-        var inputEl     = document.getElementById("msgInput");
-        var sendBtn     = document.getElementById("msgSend");
-        var hdrName     = document.getElementById("msgHeaderName");
-        var hdrStatus   = document.getElementById("msgHeaderStatus");
-        var hdrDot      = document.getElementById("msgHeaderStatusDot");
-        var hdrText     = document.getElementById("msgHeaderStatusText");
+        var authUserId    = <?= auth()->check() ? (int) auth()->id() : 0 ?>;
+        var csrfToken     = "<?= csrf_token() ?>";
+        var toggleBtn     = document.getElementById("messengerToggle");
+        var msgBadge      = toggleBtn ? toggleBtn.querySelector(".msg-badge") : null;
+        var dockEl        = document.getElementById("msgDock");
+        var dockToggle    = document.getElementById("msgDockToggle");
+        var dockCounter   = document.getElementById("msgDockCounter");
+        var searchInput   = document.getElementById("msgContactSearch");
+        var searchClear   = document.getElementById("msgContactSearchClear");
+        var contactsEl    = document.getElementById("msgContacts");
 
-        if (!authUserId || !toggleBtn || !msgWindow) return;
+        var chatPopup     = document.getElementById("msgChatPopup");
+        var chatHeader    = document.getElementById("msgChatHeader");
+        var chatMinimize  = document.getElementById("msgChatMinimize");
+        var closeBtn      = document.getElementById("msgClose");
+        var chatAvatarEl  = document.getElementById("msgChatAvatar");
+        var chatAvatarDot = document.getElementById("msgChatAvatarDot");
+        var messagesEl    = document.getElementById("msgMessages");
+        var inputEl       = document.getElementById("msgInput");
+        var sendBtn       = document.getElementById("msgSend");
+        var hdrName       = document.getElementById("msgHeaderName");
+        var hdrStatus     = document.getElementById("msgHeaderStatus");
+        var hdrDot        = document.getElementById("msgHeaderStatusDot");
+        var hdrText       = document.getElementById("msgHeaderStatusText");
+
+        if (!authUserId || !dockEl || !chatPopup) return;
 
         var contacts        = [];
         var currentFriendId = null;
@@ -864,11 +1602,22 @@
 
         function setHeaderFriend(friend) {
           if (!friend) {
-            if (hdrName) hdrName.textContent = "Messenger";
+            if (hdrName) { hdrName.textContent = "Chat"; hdrName.href = "/people"; }
+            if (chatAvatarEl) chatAvatarEl.textContent = "?";
+            if (chatAvatarDot) chatAvatarDot.classList.remove("online");
             if (hdrStatus) hdrStatus.style.display = "none";
             return;
           }
-          if (hdrName) hdrName.textContent = friend.name || "Messenger";
+          if (hdrName) {
+            hdrName.textContent = friend.name || "Neighbor";
+            hdrName.href = "/people/" + Number(friend.id);
+          }
+          if (chatAvatarEl) {
+            chatAvatarEl.innerHTML = friend.avatar
+              ? '<img src="' + escHtml(friend.avatar) + '" alt="' + escHtml(friend.name || '') + '" />'
+              : escHtml(friend.initials || "?");
+          }
+          if (chatAvatarDot) chatAvatarDot.classList.toggle("online", !!friend.is_online);
           if (hdrStatus) hdrStatus.style.display = "flex";
           if (hdrDot) hdrDot.classList.toggle("online", !!friend.is_online);
           if (hdrText) hdrText.textContent = friend.is_online ? "Online" : (friend.status_label || "Offline");
@@ -877,53 +1626,90 @@
         function setComposerEnabled(enabled, placeholderText) {
           if (inputEl) {
             inputEl.disabled = !enabled;
-            inputEl.placeholder = placeholderText || (enabled ? "Type a message..." : "Select a friend to chat");
+            inputEl.placeholder = placeholderText || (enabled ? "Write a message..." : "Select a friend...");
           }
           if (sendBtn) sendBtn.disabled = !enabled;
         }
 
         function syncMsgBadge(totalUnread) {
-          if (!msgBadge) return;
-          var count = Math.max(0, parseInt(totalUnread, 10) || 0);
-          if (count > 0) {
-            msgBadge.textContent = count > 99 ? "99+" : String(count);
-            msgBadge.classList.add("has-unread");
-            msgBadge.style.display = "";
-          } else {
-            msgBadge.textContent = "";
-            msgBadge.classList.remove("has-unread");
-            msgBadge.style.display = "none";
+          var unread = Math.max(0, parseInt(totalUnread, 10) || 0);
+          if (msgBadge) {
+            if (unread > 0) {
+              msgBadge.textContent = unread > 99 ? "99+" : String(unread);
+              msgBadge.classList.add("has-unread");
+              msgBadge.style.display = "";
+            } else {
+              msgBadge.textContent = "";
+              msgBadge.classList.remove("has-unread");
+              msgBadge.style.display = "none";
+            }
+          }
+          if (dockCounter) {
+            if (unread > 0) {
+              dockCounter.textContent = unread > 99 ? "99+" : String(unread);
+              dockCounter.classList.add("has-unread");
+              dockCounter.title = unread + " unread message" + (unread === 1 ? "" : "s");
+            } else {
+              var totalFriends = contacts.length;
+              dockCounter.textContent = String(totalFriends);
+              dockCounter.classList.remove("has-unread");
+              dockCounter.title = totalFriends + " friend" + (totalFriends === 1 ? "" : "s");
+            }
           }
         }
 
         function renderContacts() {
           if (!contactsEl) return;
+          var q = (searchInput ? searchInput.value : "").trim().toLowerCase().replace(/^@+/, "");
+          if (searchClear) searchClear.style.display = q.length > 0 ? "inline-flex" : "none";
+
           if (contacts.length === 0) {
-            contactsEl.innerHTML = '<div style="padding:12px 6px;text-align:center;font-size:11px;color:var(--text-3);">No friends</div>';
+            contactsEl.innerHTML = '<div class="msg-empty-state">No friends added yet.<br><a href="/people">Find neighbors on People</a> to start chatting!</div>';
             return;
           }
-          contactsEl.innerHTML = contacts.map(function (c) {
+
+          var filtered = !q ? contacts : contacts.filter(function (c) {
+            var name = String(c.name || "").toLowerCase();
+            var handle = String(c.handle || "").replace(/^@+/, "").toLowerCase();
+            return name.indexOf(q) !== -1 || handle.indexOf(q) !== -1;
+          });
+
+          if (filtered.length === 0) {
+            contactsEl.innerHTML = '<div class="msg-empty-state">No matches for "<strong>' + escHtml(q) + '</strong>"</div>';
+            return;
+          }
+
+          contactsEl.innerHTML = filtered.map(function (c) {
             var avatarHtml = c.avatar
               ? '<img src="' + escHtml(c.avatar) + '" alt="' + escHtml(c.name) + '" />'
               : escHtml(c.initials || "?");
+            var preview = c.last_message
+              ? escHtml(c.last_message)
+              : (c.handle ? '@' + escHtml(c.handle) : escHtml(c.status_label || 'Say hello'));
             var badgeHtml = c.unread_count > 0
-              ? '<span class="contact-unread-pill">' + Number(c.unread_count) + '</span>'
+              ? '<span class="contact-unread-pill" style="margin-top:0;flex-shrink:0;">' + Number(c.unread_count) + '</span>'
               : '';
-            return '<div class="contact-item' + (Number(c.id) === Number(currentFriendId) ? ' active' : '') + '" data-id="' + Number(c.id) + '">' +
-              '<div class="contact-avatar-wrap">' +
-                '<div class="contact-avatar">' + avatarHtml + '</div>' +
+            return '<div class="msg-dock-contact' + (Number(c.id) === Number(currentFriendId) && !chatPopup.hidden ? ' active' : '') + '" data-id="' + Number(c.id) + '">' +
+              '<div class="msg-dock-avatar">' +
+                '<div class="msg-dock-avatar-inner">' + avatarHtml + '</div>' +
                 '<span class="contact-online-dot' + (c.is_online ? ' online' : '') + '" title="' + escHtml(c.status_label || '') + '"></span>' +
               '</div>' +
-              '<div class="contact-info">' +
-                '<div class="contact-name">' + escHtml(c.name) + '</div>' +
-                badgeHtml +
+              '<div class="msg-dock-contact-main">' +
+                '<div class="msg-dock-contact-top">' +
+                  '<span class="msg-dock-contact-name">' + escHtml(c.name) + '</span>' +
+                  '<span class="msg-dock-contact-time">' + escHtml(c.last_time || '') + '</span>' +
+                '</div>' +
+                '<div class="msg-dock-contact-sub">' +
+                  '<span class="msg-dock-contact-preview' + (c.unread_count > 0 ? ' is-unread' : '') + '">' + preview + '</span>' +
+                  badgeHtml +
+                '</div>' +
               '</div>' +
             '</div>';
           }).join("");
 
-          contactsEl.querySelectorAll(".contact-item").forEach(function (el) {
+          contactsEl.querySelectorAll(".msg-dock-contact").forEach(function (el) {
             el.addEventListener("click", function () {
-              selectContact(Number(el.getAttribute("data-id")));
+              openChatPopup(Number(el.getAttribute("data-id")));
             });
           });
         }
@@ -942,9 +1728,49 @@
             return;
           }
           messagesEl.innerHTML = activeMsgs.map(function (m) {
+            var body = '';
+            if (m.deleted) {
+              body = '<em style="opacity:0.65;">Message deleted</em>';
+            } else {
+              if (m.reply_to && m.reply_to.message) {
+                body += '<div style="font-size:10.5px;opacity:.75;border-left:2px solid currentColor;padding-left:6px;margin-bottom:4px;max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + escHtml(m.reply_to.message) + '</div>';
+              }
+              if (m.attachment_url) {
+                if (m.attachment_type === 'image') {
+                  body += '<img src="' + escHtml(m.attachment_url) + '" alt="attachment" style="max-width:180px;max-height:140px;border-radius:8px;display:block;margin-bottom:4px;" />';
+                } else if (m.attachment_type === 'audio') {
+                  body += '<audio src="' + escHtml(m.attachment_url) + '" controls style="max-width:180px;height:32px;display:block;margin-bottom:4px;"></audio>';
+                } else {
+                  body += '<a href="' + escHtml(m.attachment_url) + '" target="_blank" style="display:inline-flex;align-items:center;gap:5px;color:inherit;text-decoration:underline;font-size:11.5px;margin-bottom:4px;"><i class="fa-solid fa-file"></i> ' + escHtml(m.attachment_name || 'Attachment') + '</a>';
+                }
+              }
+              if (m.share_card) {
+                body += '<a href="' + escHtml(m.share_card.url) + '" style="display:block;padding:6px 8px;margin-bottom:4px;border-radius:8px;background:rgba(0,0,0,0.12);color:inherit;text-decoration:none;font-size:11px;"><strong><i class="fa-solid ' + escHtml(m.share_card.icon || 'fa-link') + '"></i> ' + escHtml(m.share_card.title) + '</strong><div style="opacity:.8;">' + escHtml(m.share_card.subtitle || '') + '</div></a>';
+              }
+              if (m.message) {
+                body += escHtml(m.message);
+              }
+            }
+            var rx = Array.isArray(m.reactions) && m.reactions.length > 0
+              ? '<div style="display:flex;flex-wrap:wrap;gap:3px;margin-top:3px;">' + m.reactions.map(function (r) {
+                  return '<button type="button" class="js-dm-react" data-id="' + m.id + '" data-emoji="' + escHtml(r.emoji) + '" style="border:1px solid var(--border);background:' + (r.mine ? 'var(--accent-light)' : 'var(--surface)') + ';border-radius:999px;padding:1px 5px;font-size:10px;cursor:pointer;">' + escHtml(r.emoji) + ' ' + r.count + '</button>';
+                }).join('') + '</div>'
+              : '';
+            var receipt = m.sent ? (' ' + (m.is_read ? '<span style="color:#0ea5e9;">✓✓</span>' : '✓')) : '';
+            var editedTag = m.edited ? ' · edited' : '';
+            var actions = !m.deleted
+              ? '<span class="msg-actions-row">' +
+                  '<button type="button" class="js-dm-reply" data-id="' + m.id + '" data-text="' + escHtml((m.message || 'Attachment').slice(0, 60)) + '" title="Reply" style="border:none;background:transparent;color:inherit;cursor:pointer;padding:0;"><i class="fa-solid fa-reply"></i></button>' +
+                  '<button type="button" class="js-dm-react" data-id="' + m.id + '" data-emoji="👍" title="Like" style="border:none;background:transparent;color:inherit;cursor:pointer;padding:0;">👍</button>' +
+                  '<button type="button" class="js-dm-react" data-id="' + m.id + '" data-emoji="❤️" title="Love" style="border:none;background:transparent;color:inherit;cursor:pointer;padding:0;">❤️</button>' +
+                  (m.sent ? '<button type="button" class="js-dm-edit" data-id="' + m.id + '" data-text="' + escHtml(m.message || '') + '" title="Edit" style="border:none;background:transparent;color:inherit;cursor:pointer;padding:0;"><i class="fa-solid fa-pen"></i></button>' : '') +
+                  (m.sent ? '<button type="button" class="js-dm-del" data-id="' + m.id + '" title="Delete" style="border:none;background:transparent;color:#ef4444;cursor:pointer;padding:0;"><i class="fa-solid fa-trash"></i></button>' : '') +
+                '</span>'
+              : '';
             return '<div class="message ' + (m.sent ? 'sent' : 'received') + '">' +
-              '<div class="msg-bubble">' + escHtml(m.message) + '</div>' +
-              '<span class="msg-time">' + escHtml(m.time || "") + '</span>' +
+              '<div class="msg-bubble">' + body + '</div>' +
+              rx +
+              '<span class="msg-time">' + escHtml(m.time || "") + editedTag + receipt + actions + '</span>' +
             '</div>';
           }).join("");
 
@@ -952,6 +1778,71 @@
             messagesEl.scrollTop = messagesEl.scrollHeight;
           }
         }
+
+        messagesEl?.addEventListener("click", async function (e) {
+          var reactBtn = e.target.closest(".js-dm-react");
+          if (reactBtn) {
+            var mid = Number(reactBtn.dataset.id);
+            var emoji = reactBtn.dataset.emoji;
+            var rRes = await fetch("/api/messages/" + mid + "/react", {
+              method: "POST", credentials: "same-origin",
+              headers: { "Content-Type": "application/json", "X-CSRF-TOKEN": csrfToken },
+              body: JSON.stringify({ _csrf_token: csrfToken, emoji: emoji })
+            });
+            var rData = await rRes.json().catch(function () { return {}; });
+            if (rRes.ok && rData.ok) {
+              var msgObj = activeMsgs.find(function (x) { return Number(x.id) === mid; });
+              if (msgObj) { msgObj.reactions = rData.reactions; renderMessages(false); }
+            }
+            return;
+          }
+          var replyBtn = e.target.closest(".js-dm-reply");
+          if (replyBtn) {
+            window._vicinityReplyToId = Number(replyBtn.dataset.id);
+            var rb = document.getElementById("msgReplyBar");
+            var rt = document.getElementById("msgReplyText");
+            if (rb) rb.style.display = "flex";
+            if (rt) rt.textContent = "Replying: " + (replyBtn.dataset.text || "");
+            if (inputEl) inputEl.focus();
+            return;
+          }
+          var editBtn = e.target.closest(".js-dm-edit");
+          if (editBtn) {
+            var next = prompt("Edit message:", editBtn.dataset.text || "");
+            if (next === null || !next.trim()) return;
+            var eid = Number(editBtn.dataset.id);
+            var eRes = await fetch("/api/messages/" + eid + "/edit", {
+              method: "POST", credentials: "same-origin",
+              headers: { "Content-Type": "application/json", "X-CSRF-TOKEN": csrfToken },
+              body: JSON.stringify({ _csrf_token: csrfToken, message: next.trim() })
+            });
+            if (eRes.ok) {
+              var mo = activeMsgs.find(function (x) { return Number(x.id) === eid; });
+              if (mo) { mo.message = next.trim(); mo.edited = true; renderMessages(false); }
+            }
+            return;
+          }
+          var delBtn = e.target.closest(".js-dm-del");
+          if (delBtn) {
+            if (!confirm("Delete this message?")) return;
+            var did = Number(delBtn.dataset.id);
+            var dRes = await fetch("/api/messages/" + did + "/delete", {
+              method: "POST", credentials: "same-origin",
+              headers: { "Content-Type": "application/json", "X-CSRF-TOKEN": csrfToken },
+              body: JSON.stringify({ _csrf_token: csrfToken })
+            });
+            if (dRes.ok) {
+              var dm = activeMsgs.find(function (x) { return Number(x.id) === did; });
+              if (dm) { dm.deleted = true; dm.message = ""; dm.attachment_url = null; renderMessages(false); }
+            }
+          }
+        });
+
+        document.getElementById("msgReplyCancel")?.addEventListener("click", function () {
+          window._vicinityReplyToId = null;
+          var rb = document.getElementById("msgReplyBar");
+          if (rb) rb.style.display = "none";
+        });
 
         async function refreshContacts() {
           try {
@@ -971,10 +1862,7 @@
               lastMessageId = 0;
               activeMsgs = [];
               setHeaderFriend(null);
-            }
-            if (!currentFriendId && contacts.length > 0 && msgWindow.classList.contains("open")) {
-              await selectContact(Number(contacts[0].id));
-              return;
+              closeChatPopup();
             }
             if (currentFriendId) {
               var active = contacts.find(function (c) { return Number(c.id) === Number(currentFriendId); });
@@ -1010,6 +1898,9 @@
                 renderContacts();
               }
             }
+
+            var typingBar = document.getElementById("msgTypingBar");
+            if (typingBar) typingBar.style.display = data.is_typing ? "flex" : "none";
 
             var incoming = Array.isArray(data.messages) ? data.messages : [];
             if (!incremental) {
@@ -1049,7 +1940,19 @@
         async function sendMessage() {
           if (sending || !currentFriendId || !inputEl) return;
           var text = inputEl.value.trim();
-          if (!text) return;
+          var attach = window._vicinityPendingAttach || null;
+          if (!text && !attach) return;
+
+          var payload = {
+            _csrf_token: csrfToken,
+            message: text,
+            reply_to_id: window._vicinityReplyToId || 0
+          };
+          if (attach) {
+            payload.attachment_url = attach.attachment_url;
+            payload.attachment_type = attach.attachment_type;
+            payload.attachment_name = attach.attachment_name;
+          }
 
           sending = true;
           inputEl.value = "";
@@ -1062,12 +1965,20 @@
                 "X-CSRF-TOKEN": csrfToken,
                 "Accept": "application/json"
               },
-              body: JSON.stringify({ _csrf_token: csrfToken, message: text })
+              body: JSON.stringify(payload)
             });
             var data = await res.json().catch(function () { return {}; });
             if (res.ok && data.ok && data.message) {
               activeMsgs.push(data.message);
               if (Number(data.message.id) > lastMessageId) lastMessageId = Number(data.message.id);
+              window._vicinityReplyToId = null;
+              window._vicinityPendingAttach = null;
+              var rb = document.getElementById("msgReplyBar");
+              if (rb) rb.style.display = "none";
+              var ab = document.getElementById("msgAttachBar");
+              if (ab) ab.style.display = "none";
+              var ai = document.getElementById("msgAttachInput");
+              if (ai) ai.value = "";
               renderMessages(true);
             } else {
               inputEl.value = text;
@@ -1081,9 +1992,12 @@
         function startActivePolling() {
           stopActivePolling();
           msgPollTimer = setInterval(function () {
-            if (!msgWindow.classList.contains("open")) return;
-            if (currentFriendId) fetchMessages(true);
-            refreshContacts();
+            if (!chatPopup.hidden && !chatPopup.classList.contains("minimized") && currentFriendId) {
+              fetchMessages(true);
+            }
+            if (dockEl.classList.contains("open") || !chatPopup.hidden) {
+              refreshContacts();
+            }
           }, 2500);
         }
 
@@ -1094,35 +2008,88 @@
           }
         }
 
-        async function openMessengerWindow(friendId) {
-          msgWindow.classList.add("open");
-          toggleBtn.style.display = "none";
-          await refreshContacts();
-          if (friendId) {
-            await selectContact(Number(friendId));
-          } else if (!currentFriendId && contacts.length > 0) {
-            await selectContact(Number(contacts[0].id));
+        function toggleDock(forceOpen) {
+          var willOpen = typeof forceOpen === "boolean" ? forceOpen : !dockEl.classList.contains("open");
+          dockEl.classList.toggle("open", willOpen);
+          if (dockToggle) dockToggle.setAttribute("aria-expanded", willOpen ? "true" : "false");
+          if (willOpen) {
+            refreshContacts();
+            startActivePolling();
+            if (searchInput) {
+              setTimeout(function () { searchInput.focus(); }, 220);
+            }
           }
+        }
+
+        async function openChatPopup(friendId) {
+          if (!friendId) return;
+          window._vicinityActiveChatId = Number(friendId);
+          chatPopup.hidden = false;
+          chatPopup.classList.remove("minimized");
+          requestAnimationFrame(function () {
+            chatPopup.classList.add("open");
+          });
+          await selectContact(Number(friendId));
           startActivePolling();
           if (inputEl && !inputEl.disabled) {
-            setTimeout(function () { inputEl.focus(); }, 120);
+            setTimeout(function () { inputEl.focus(); }, 180);
           }
         }
 
-        function closeMessengerWindow() {
-          msgWindow.classList.remove("open");
-          toggleBtn.style.display = "";
-          stopActivePolling();
+        function closeChatPopup() {
+          chatPopup.classList.remove("open");
+          chatPopup.classList.remove("minimized");
+          setTimeout(function () {
+            if (!chatPopup.classList.contains("open")) {
+              chatPopup.hidden = true;
+            }
+          }, 260);
+          currentFriendId = null;
+          window._vicinityActiveChatId = null;
+          renderContacts();
         }
 
-        toggleBtn.addEventListener("click", function () { openMessengerWindow(currentFriendId); });
-        if (closeBtn) closeBtn.addEventListener("click", closeMessengerWindow);
-        if (sendBtn) sendBtn.addEventListener("click", sendMessage);
-        if (inputEl) inputEl.addEventListener("keydown", function (e) { if (e.key === "Enter") sendMessage(); });
+        async function openMessengerWindow(friendId) {
+          toggleDock(true);
+          await refreshContacts();
+          if (friendId) {
+            await openChatPopup(Number(friendId));
+          }
+        }
+
+        dockToggle?.addEventListener("click", function () { toggleDock(); });
+        dockToggle?.addEventListener("keydown", function (e) {
+          if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleDock(); }
+        });
+
+        searchInput?.addEventListener("input", renderContacts);
+        searchClear?.addEventListener("click", function () {
+          if (searchInput) { searchInput.value = ""; searchInput.focus(); }
+          renderContacts();
+        });
+
+        chatHeader?.addEventListener("click", function () {
+          chatPopup.classList.toggle("minimized");
+        });
+        chatMinimize?.addEventListener("click", function (e) {
+          e.stopPropagation();
+          chatPopup.classList.toggle("minimized");
+        });
+        closeBtn?.addEventListener("click", function (e) {
+          e.stopPropagation();
+          closeChatPopup();
+        });
+
+        toggleBtn?.addEventListener("click", function () {
+          toggleDock();
+        });
+        sendBtn?.addEventListener("click", sendMessage);
+        inputEl?.addEventListener("keydown", function (e) { if (e.key === "Enter") sendMessage(); });
 
         window.VicinityMessenger = {
           openChat: openMessengerWindow,
-          refreshContacts: refreshContacts
+          refreshContacts: refreshContacts,
+          toggleDock: toggleDock
         };
 
         // Presence heartbeat & contact/unread sync across pages
@@ -1368,10 +2335,19 @@
         }
       })();
 
-      // Global real-time Bookmark (Save / Unsave) manager
+      // Global real-time Bookmark (Save / Unsave + Save-to-Folder Popover) manager
+      window.VicinityCollections = <?= json_encode(array_values($layoutCollections), JSON_UNESCAPED_UNICODE) ?>;
       (function () {
         var globalCsrf = "<?= csrf_token() ?>";
         var inFlight = {};
+        var popover = document.getElementById("saveFolderPopover");
+        var activeBtn = null;
+
+        function escHtml(s) {
+          return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+            return ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" })[c];
+          });
+        }
 
         function syncBookmarkButtons(itemType, itemId, saved) {
           var selector = '.js-bookmark-btn[data-item-type="' + itemType + '"][data-item-id="' + itemId + '"]';
@@ -1394,22 +2370,22 @@
           });
         }
 
-        document.addEventListener("click", async function (e) {
-          var btn = e.target.closest(".js-bookmark-btn[data-item-type][data-item-id]");
-          if (!btn) return;
-          e.preventDefault();
-          e.stopPropagation();
+        function hidePopover() {
+          if (popover) popover.hidden = true;
+          activeBtn = null;
+        }
 
-          var itemType = btn.getAttribute("data-item-type");
-          var itemId   = btn.getAttribute("data-item-id");
-          var key      = itemType + ":" + itemId;
-          if (!itemType || !itemId || inFlight[key]) return;
-
-          var wasSaved = btn.classList.contains("is-saved") || btn.classList.contains("saved");
-          var optimisticSaved = !wasSaved;
-
+        async function commitBookmark(itemType, itemId, collectionId, explicitSave) {
+          var key = itemType + ":" + itemId;
+          if (inFlight[key]) return;
           inFlight[key] = true;
-          syncBookmarkButtons(itemType, itemId, optimisticSaved);
+
+          var body = "item_type=" + encodeURIComponent(itemType) +
+                     "&item_id=" + encodeURIComponent(itemId) +
+                     "&_csrf_token=" + encodeURIComponent(globalCsrf);
+          if (explicitSave) {
+            body += "&collection_id=" + encodeURIComponent(collectionId === null ? "none" : String(collectionId));
+          }
 
           try {
             var res = await fetch("/api/saved/toggle", {
@@ -1419,13 +2395,14 @@
                 "Content-Type": "application/x-www-form-urlencoded",
                 "X-CSRF-TOKEN": globalCsrf
               },
-              body: "item_type=" + encodeURIComponent(itemType) +
-                    "&item_id=" + encodeURIComponent(itemId) +
-                    "&_csrf_token=" + encodeURIComponent(globalCsrf)
+              body: body
             });
             var data = await res.json();
             if (!res.ok || !data.ok) {
               throw new Error(data.error || "Could not update bookmark");
+            }
+            if (Array.isArray(data.collections)) {
+              window.VicinityCollections = data.collections;
             }
             syncBookmarkButtons(itemType, itemId, Boolean(data.saved));
             document.dispatchEvent(new CustomEvent("vicinity:bookmark-changed", {
@@ -1433,14 +2410,114 @@
                 itemType: itemType,
                 itemId: String(itemId),
                 saved: Boolean(data.saved),
+                collectionId: data.collection_id,
                 totalSaved: data.total_saved
               }
             }));
           } catch (err) {
-            syncBookmarkButtons(itemType, itemId, wasSaved);
           } finally {
             delete inFlight[key];
           }
+        }
+
+        function openFolderPopover(btn, itemType, itemId, isAlreadySaved) {
+          if (!popover) return;
+          activeBtn = btn;
+          var cols = Array.isArray(window.VicinityCollections) ? window.VicinityCollections : [];
+
+          var html = '<div class="save-folder-pop-title"><i class="fa-solid fa-folder-open" style="margin-right:5px;"></i>Save to folder</div>';
+          cols.forEach(function (c) {
+            html += '<button type="button" class="save-folder-opt" data-pop-col="' + Number(c.id) + '">' +
+              '<i class="fa-solid ' + escHtml(c.icon || "fa-folder") + '" style="color:' + escHtml(c.color || "#26a65b") + ';width:16px;text-align:center;"></i>' +
+              '<span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + escHtml(c.name) + '</span>' +
+            '</button>';
+          });
+          html += '<div class="save-folder-divider"></div>';
+          html += '<button type="button" class="save-folder-opt" data-pop-col="none">' +
+            '<i class="fa-regular fa-bookmark" style="color:var(--text-3);width:16px;text-align:center;"></i>' +
+            '<span>Save normally (Uncategorized)</span>' +
+          '</button>';
+          if (isAlreadySaved) {
+            html += '<button type="button" class="save-folder-opt danger" data-pop-action="unsave">' +
+              '<i class="fa-solid fa-trash" style="width:16px;text-align:center;"></i>' +
+              '<span>Remove from Saved</span>' +
+            '</button>';
+          }
+
+          popover.innerHTML = html;
+          popover.hidden = false;
+
+          // Position right beside (or below) the clicked Save button within viewport bounds
+          var rect = btn.getBoundingClientRect();
+          var pw = popover.offsetWidth || 245;
+          var ph = popover.offsetHeight || 200;
+          var left = rect.right + 8;
+          if (left + pw > window.innerWidth - 12) {
+            left = Math.max(12, rect.left - pw - 8);
+          }
+          if (left < 12) {
+            left = Math.min(window.innerWidth - pw - 12, Math.max(12, rect.left));
+          }
+          var top = rect.top;
+          if (top + ph > window.innerHeight - 12) {
+            top = Math.max(12, window.innerHeight - ph - 12);
+          }
+          popover.style.left = left + "px";
+          popover.style.top = top + "px";
+
+          popover.querySelectorAll("[data-pop-col]").forEach(function (opt) {
+            opt.addEventListener("click", function () {
+              var raw = opt.getAttribute("data-pop-col");
+              var cid = raw === "none" ? null : Number(raw);
+              hidePopover();
+              commitBookmark(itemType, itemId, cid, true);
+            });
+          });
+          var unsaveBtn = popover.querySelector('[data-pop-action="unsave"]');
+          if (unsaveBtn) {
+            unsaveBtn.addEventListener("click", function () {
+              hidePopover();
+              commitBookmark(itemType, itemId, null, false);
+            });
+          }
+        }
+
+        document.addEventListener("click", function (e) {
+          if (popover && !popover.hidden && !popover.contains(e.target) && !e.target.closest(".js-bookmark-btn")) {
+            hidePopover();
+          }
+        });
+        document.addEventListener("keydown", function (e) { if (e.key === "Escape") hidePopover(); });
+        window.addEventListener("scroll", hidePopover, { passive: true });
+
+        document.addEventListener("click", async function (e) {
+          var btn = e.target.closest(".js-bookmark-btn[data-item-type][data-item-id]");
+          if (!btn) return;
+          e.preventDefault();
+          e.stopPropagation();
+
+          var itemType = btn.getAttribute("data-item-type");
+          var itemId   = btn.getAttribute("data-item-id");
+          if (!itemType || !itemId) return;
+
+          var wasSaved = btn.classList.contains("is-saved") || btn.classList.contains("saved");
+          var onSavedPage = window.location.pathname.startsWith("/saved");
+          var hasFolders = Array.isArray(window.VicinityCollections) && window.VicinityCollections.length > 0;
+
+          // On Saved page, clicking the bookmark icon directly removes the bookmark (folders are assigned via the card dropdown).
+          // On every other page: if the user HAS folders, open the Save-to-Folder popover right beside the button!
+          if (!onSavedPage && hasFolders) {
+            if (!popover.hidden && activeBtn === btn) {
+              hidePopover();
+            } else {
+              openFolderPopover(btn, itemType, itemId, wasSaved);
+            }
+            return;
+          }
+
+          // No folders yet (or on Saved page): toggle normally — lands in All Collections & Uncategorized
+          syncBookmarkButtons(itemType, itemId, !wasSaved);
+          await commitBookmark(itemType, itemId, null, false);
         });
       })();
 
@@ -1660,6 +2737,123 @@
           if (document.visibilityState === "visible") pollNotifications();
         });
         window.addEventListener("focus", pollNotifications);
+      })();
+
+      // Global External Share Modal (Posts, Businesses, Events, Store)
+      (function () {
+        var overlay = document.getElementById("globalExtShareOverlay");
+        var closeBtn = document.getElementById("extShareClose");
+        var titleEl = document.getElementById("extShareTitle");
+        var urlInput = document.getElementById("extShareUrlInput");
+        var copyBtn = document.getElementById("extShareCopyBtn");
+        var feedback = document.getElementById("extShareFeedback");
+        var waLink = document.getElementById("extShareWa");
+        var xLink = document.getElementById("extShareX");
+        var fbLink = document.getElementById("extShareFb");
+        var nativeBtn = document.getElementById("extShareNative");
+        var currentShare = { url: "", title: "" };
+
+        if (!overlay) return;
+
+        function openShare(url, title) {
+          var absUrl = url.startsWith("http") ? url : (window.location.origin + (url.startsWith("/") ? url : "/" + url));
+          currentShare = { url: absUrl, title: title || "Check this out on Vicinity" };
+          titleEl.textContent = currentShare.title;
+          urlInput.value = absUrl;
+          feedback.textContent = "";
+          var encUrl = encodeURIComponent(absUrl);
+          var encTxt = encodeURIComponent(currentShare.title + " — " + absUrl);
+          waLink.href = "https://wa.me/?text=" + encTxt;
+          xLink.href = "https://twitter.com/intent/tweet?text=" + encodeURIComponent(currentShare.title) + "&url=" + encUrl;
+          fbLink.href = "https://www.facebook.com/sharer/sharer.php?u=" + encUrl;
+          overlay.style.display = "flex";
+        }
+
+        function closeShare() { overlay.style.display = "none"; }
+
+        document.addEventListener("click", function (e) {
+          var btn = e.target.closest(".js-external-share");
+          if (!btn) return;
+          e.preventDefault();
+          e.stopPropagation();
+          openShare(btn.dataset.shareUrl || window.location.href, btn.dataset.shareTitle || document.title);
+        });
+
+        closeBtn?.addEventListener("click", closeShare);
+        overlay.addEventListener("click", function (e) { if (e.target === overlay) closeShare(); });
+        copyBtn?.addEventListener("click", async function () {
+          try {
+            if (navigator.clipboard && window.isSecureContext) await navigator.clipboard.writeText(urlInput.value);
+            else { urlInput.select(); document.execCommand("copy"); }
+            feedback.textContent = "Link copied to clipboard!";
+          } catch (e) { feedback.textContent = "Press Ctrl+C to copy."; }
+        });
+        nativeBtn?.addEventListener("click", async function () {
+          if (navigator.share) {
+            try { await navigator.share({ title: currentShare.title, text: currentShare.title, url: currentShare.url }); } catch (e) {}
+          } else {
+            copyBtn.click();
+          }
+        });
+        window.VicinityShare = { open: openShare };
+      })();
+
+      // Rich Messenger Enhancements (Attachments, Reactions, Reply, Edit, Delete, Typing)
+      (function () {
+        var csrf = "<?= csrf_token() ?>";
+        var attachInput = document.getElementById("msgAttachInput");
+        var attachBar = document.getElementById("msgAttachBar");
+        var attachText = document.getElementById("msgAttachText");
+        var attachCancel = document.getElementById("msgAttachCancel");
+        var inputEl = document.getElementById("msgInput");
+        var typingTimer = null;
+
+        attachCancel?.addEventListener("click", function () {
+          window._vicinityPendingAttach = null;
+          if (attachBar) attachBar.style.display = "none";
+          if (attachInput) attachInput.value = "";
+        });
+
+        attachInput?.addEventListener("change", async function () {
+          var file = this.files && this.files[0];
+          if (!file) return;
+          var fd = new FormData();
+          fd.append("_csrf_token", csrf);
+          fd.append("file", file);
+          if (attachBar) attachBar.style.display = "flex";
+          if (attachText) attachText.textContent = "Uploading " + file.name + "...";
+          try {
+            var res = await fetch("/api/messages/upload", {
+              method: "POST",
+              credentials: "same-origin",
+              headers: { "X-CSRF-TOKEN": csrf },
+              body: fd
+            });
+            var data = await res.json();
+            if (res.ok && data.ok) {
+              window._vicinityPendingAttach = data;
+              if (attachText) attachText.textContent = "Ready: " + (data.attachment_name || file.name);
+            } else {
+              window._vicinityPendingAttach = null;
+              if (attachText) attachText.textContent = data.error || "Upload failed";
+            }
+          } catch (e) {
+            if (attachBar) attachBar.style.display = "none";
+          }
+        });
+
+        inputEl?.addEventListener("input", function () {
+          if (typingTimer) return;
+          typingTimer = setTimeout(function () { typingTimer = null; }, 3500);
+          var targetId = Number(window._vicinityActiveChatId || 0);
+          if (!targetId) return;
+          fetch("/api/messages/typing", {
+            method: "POST",
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/json", "X-CSRF-TOKEN": csrf },
+            body: JSON.stringify({ _csrf_token: csrf, scope: "dm", target_id: targetId })
+          }).catch(function () {});
+        });
       })();
     </script>
     <?= $this->yield('scripts') ?>

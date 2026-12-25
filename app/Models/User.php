@@ -50,6 +50,8 @@ class User extends Model
         'handle',
         'phone',
         'lga',
+        'is_verified',
+        'verified_at',
     ];
 
     protected static array $hidden = [
@@ -105,5 +107,10 @@ class User extends Model
         }
 
         return 'No community set';
+    }
+
+    public function isVerified(): bool
+    {
+        return (bool) ($this->is_verified ?? false);
     }
 }

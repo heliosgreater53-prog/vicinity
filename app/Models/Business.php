@@ -57,6 +57,8 @@ class Business extends Model
         'menu',
         'services',
         'hours_schedule',
+        'is_verified',
+        'verified_at',
     ];
 
     // -------------------------------------------------------------------------
@@ -198,5 +200,10 @@ class Business extends Model
     public function displayImage(): ?string
     {
         return $this->cover_image ?: $this->image ?: null;
+    }
+
+    public function isVerified(): bool
+    {
+        return (bool) ($this->is_verified ?? false);
     }
 }

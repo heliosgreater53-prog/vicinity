@@ -86,6 +86,8 @@ class BusinessController extends Controller
         $savedBusinessIds = SavedItem::savedIdsForUser($userId, 'business');
         $isFollowing      = false;
         $followersCount   = 0;
+        $reviewsPayload   = ['average' => 0.0, 'count' => 0, 'distribution' => [5 => 0, 4 => 0, 3 => 0, 2 => 0, 1 => 0], 'is_owner' => false, 'my_review' => null, 'reviews' => []];
+        $hasPendingVerify = false;
 
         try {
             $pdo = Database::getInstance()->getPdo();
@@ -100,18 +102,28 @@ class BusinessController extends Controller
                 $fStmt->execute([':bid' => (int) $business->id, ':uid' => $userId]);
                 $isFollowing = (bool) $fStmt->fetchColumn();
             }
+
+            $reviewsPayload = BusinessReviewController::buildPayload($pdo, (int) $business->id, $userId, (int) $business->user_id);
+
+            $vStmt = $pdo->prepare(
+                "SELECT 1 FROM verification_requests WHERE entity_type = 'business' AND entity_id = :bid AND status = 'pending' LIMIT 1"
+            );
+            $vStmt->execute([':bid' => (int) $business->id]);
+            $hasPendingVerify = (bool) $vStmt->fetchColumn();
         } catch (\Throwable) {
             // graceful fallback
         }
 
         return $this->view('business.detail', [
-            'title'          => $business->name . ' – Vicinity',
-            'business'       => $business,
-            'products'       => $products,
-            'services'       => $services,
-            'isSaved'        => isset($savedBusinessIds[(int) $business->id]),
-            'isFollowing'    => $isFollowing,
-            'followersCount' => $followersCount,
+            'title'            => $business->name . ' – Vicinity',
+            'business'         => $business,
+            'products'         => $products,
+            'services'         => $services,
+            'isSaved'          => isset($savedBusinessIds[(int) $business->id]),
+            'isFollowing'      => $isFollowing,
+            'followersCount'   => $followersCount,
+            'reviewsPayload'   => $reviewsPayload,
+            'hasPendingVerify' => $hasPendingVerify,
         ]);
     }
 

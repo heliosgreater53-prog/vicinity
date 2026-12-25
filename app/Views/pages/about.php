@@ -176,24 +176,37 @@
             </div>
           </section>
 
-          <!-- Stats Section -->
+          <!-- Stats Section (LIVE from DB) -->
+          <?php $liveStats = $stats ?? ['users' => 0, 'communities' => 0, 'businesses' => 0, 'events' => 0, 'posts' => 0, 'store_items' => 0]; ?>
           <section class="about-section stats-section">
-            <div class="stats-grid">
+            <div style="display:flex;align-items:center;justify-content:center;gap:8px;margin-bottom:14px;font-size:12px;font-weight:700;color:var(--accent);">
+              <span style="width:8px;height:8px;border-radius:50%;background:#22c55e;display:inline-block;"></span>
+              <span>LIVE COMMUNITY STATS</span>
+            </div>
+            <div class="stats-grid" id="liveAboutStats">
               <div class="stat-item">
-                <span class="stat-number">12,400+</span>
-                <span class="stat-label">Active Neighbors</span>
+                <span class="stat-number" data-stat="users"><?= number_format((int) $liveStats['users']) ?></span>
+                <span class="stat-label">Registered Neighbors</span>
               </div>
               <div class="stat-item">
-                <span class="stat-number">340+</span>
+                <span class="stat-number" data-stat="communities"><?= number_format((int) $liveStats['communities']) ?></span>
                 <span class="stat-label">Community Groups</span>
               </div>
               <div class="stat-item">
-                <span class="stat-number">890+</span>
+                <span class="stat-number" data-stat="businesses"><?= number_format((int) $liveStats['businesses']) ?></span>
                 <span class="stat-label">Local Businesses</span>
               </div>
               <div class="stat-item">
-                <span class="stat-number">1,200+</span>
+                <span class="stat-number" data-stat="events"><?= number_format((int) $liveStats['events']) ?></span>
                 <span class="stat-label">Events Hosted</span>
+              </div>
+              <div class="stat-item">
+                <span class="stat-number" data-stat="posts"><?= number_format((int) $liveStats['posts']) ?></span>
+                <span class="stat-label">Community Posts</span>
+              </div>
+              <div class="stat-item">
+                <span class="stat-number" data-stat="store_items"><?= number_format((int) $liveStats['store_items']) ?></span>
+                <span class="stat-label">Store Listings</span>
               </div>
             </div>
           </section>
@@ -213,42 +226,42 @@
           <section class="about-section legal-links">
             <h2>Legal & Support</h2>
             <div class="legal-grid">
-              <a href="#" class="legal-card">
+              <a href="/terms" class="legal-card">
                 <i class="fa-solid fa-file-contract"></i>
                 <div>
                   <h4>Terms of Service</h4>
                   <p>Guidelines for using Vicinity</p>
                 </div>
               </a>
-              <a href="#" class="legal-card">
+              <a href="/privacy" class="legal-card">
                 <i class="fa-solid fa-user-shield"></i>
                 <div>
                   <h4>Privacy Policy</h4>
                   <p>How we protect your data</p>
                 </div>
               </a>
-              <a href="#" class="legal-card">
+              <a href="/guidelines" class="legal-card">
                 <i class="fa-solid fa-gavel"></i>
                 <div>
                   <h4>Community Guidelines</h4>
                   <p>Rules for respectful interaction</p>
                 </div>
               </a>
-              <a href="#" class="legal-card">
+              <a href="/help" class="legal-card">
                 <i class="fa-solid fa-circle-question"></i>
                 <div>
                   <h4>Help Center</h4>
                   <p>FAQs and troubleshooting</p>
                 </div>
               </a>
-              <a href="#" class="legal-card">
+              <a href="/contact" class="legal-card">
                 <i class="fa-solid fa-envelope"></i>
                 <div>
                   <h4>Contact Us</h4>
                   <p>Get in touch with our team</p>
                 </div>
               </a>
-              <a href="#" class="legal-card">
+              <a href="/report-bug" class="legal-card">
                 <i class="fa-solid fa-bug"></i>
                 <div>
                   <h4>Report a Bug</h4>
@@ -268,3 +281,24 @@
             </p>
           </section>
         </div>
+
+<?php $this->section('scripts'); ?>
+<script>
+  (function () {
+    async function refreshStats() {
+      try {
+        const res = await fetch("/api/stats/live");
+        const data = await res.json();
+        if (!res.ok || !data.ok) return;
+        document.querySelectorAll("#liveAboutStats [data-stat]").forEach((el) => {
+          const key = el.getAttribute("data-stat");
+          if (key && typeof data[key] === "number") {
+            el.textContent = data[key].toLocaleString();
+          }
+        });
+      } catch (e) {}
+    }
+    setInterval(refreshStats, 15000);
+  })();
+</script>
+<?php $this->endSection(); ?>

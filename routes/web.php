@@ -6,17 +6,23 @@ declare(strict_types=1);
 
 use App\Controllers\AuthController;
 use App\Controllers\BusinessController;
+use App\Controllers\BusinessReviewController;
 use App\Controllers\CommunityController;
 use App\Controllers\EventController;
 use App\Controllers\GroupController;
 use App\Controllers\HomeController;
+use App\Controllers\MessageShareController;
+use App\Controllers\NewsController;
 use App\Controllers\NotificationController;
 use App\Controllers\PageController;
 use App\Controllers\PeopleController;
 use App\Controllers\PostController;
+use App\Controllers\PulseController;
 use App\Controllers\SavedController;
 use App\Controllers\SearchController;
 use App\Controllers\SettingsController;
+use App\Controllers\StoreController;
+use App\Controllers\VerificationController;
 use App\Middleware\AuthMiddleware;
 use App\Middleware\CsrfMiddleware;
 use App\Middleware\GuestMiddleware;
@@ -321,3 +327,174 @@ $router->get('/api/messages/:id', [PeopleController::class, 'conversation'])
 $router->post('/api/messages/:id', [PeopleController::class, 'sendDirectMessage'])
     ->middleware('AuthMiddleware')
     ->middleware('CsrfMiddleware');
+
+// -----------------------------------------------------------------------------
+// Business Reviews & Real Verification
+// -----------------------------------------------------------------------------
+$router->get('/api/businesses/:id/reviews', [BusinessReviewController::class, 'index'])
+    ->middleware('AuthMiddleware');
+$router->post('/api/businesses/:id/reviews', [BusinessReviewController::class, 'store'])
+    ->middleware('AuthMiddleware')
+    ->middleware('CsrfMiddleware');
+$router->post('/api/businesses/:id/reviews/:reviewId/reply', [BusinessReviewController::class, 'reply'])
+    ->middleware('AuthMiddleware')
+    ->middleware('CsrfMiddleware');
+$router->post('/api/businesses/:id/reviews/:reviewId/delete', [BusinessReviewController::class, 'destroy'])
+    ->middleware('AuthMiddleware')
+    ->middleware('CsrfMiddleware');
+
+$router->get('/verification', [VerificationController::class, 'index'])
+    ->middleware('AuthMiddleware')
+    ->name('verification.index');
+$router->post('/api/verification/request', [VerificationController::class, 'submit'])
+    ->middleware('AuthMiddleware')
+    ->middleware('CsrfMiddleware');
+$router->post('/api/verification/:id/review', [VerificationController::class, 'review'])
+    ->middleware('AuthMiddleware')
+    ->middleware('CsrfMiddleware');
+
+// -----------------------------------------------------------------------------
+// Neighborhood Store (Buy / Sell / Swap / Free)
+// -----------------------------------------------------------------------------
+$router->get('/store', [StoreController::class, 'index'])
+    ->middleware('AuthMiddleware')
+    ->name('store.index');
+$router->get('/store/create', [StoreController::class, 'create'])
+    ->middleware('AuthMiddleware')
+    ->name('store.create');
+$router->post('/store', [StoreController::class, 'store'])
+    ->middleware('AuthMiddleware')
+    ->middleware('CsrfMiddleware')
+    ->name('store.store');
+$router->get('/store/:id', [StoreController::class, 'detail'])
+    ->middleware('AuthMiddleware')
+    ->name('store.detail');
+$router->post('/api/store/:id/buy', [StoreController::class, 'buy'])
+    ->middleware('AuthMiddleware')
+    ->middleware('CsrfMiddleware');
+$router->post('/api/store/:id/status', [StoreController::class, 'updateStatus'])
+    ->middleware('AuthMiddleware')
+    ->middleware('CsrfMiddleware');
+$router->post('/api/store/:id/delete', [StoreController::class, 'destroy'])
+    ->middleware('AuthMiddleware')
+    ->middleware('CsrfMiddleware');
+
+// Store Giveaways API
+$router->get('/api/store/giveaways', [StoreController::class, 'feedGiveaways'])
+    ->middleware('AuthMiddleware');
+$router->post('/api/store/giveaways', [StoreController::class, 'storeGiveaway'])
+    ->middleware('AuthMiddleware')
+    ->middleware('CsrfMiddleware');
+$router->post('/api/store/giveaways/:id/join', [StoreController::class, 'joinGiveaway'])
+    ->middleware('AuthMiddleware')
+    ->middleware('CsrfMiddleware');
+$router->post('/api/store/giveaways/:id/draw', [StoreController::class, 'drawGiveaway'])
+    ->middleware('AuthMiddleware')
+    ->middleware('CsrfMiddleware');
+
+// -----------------------------------------------------------------------------
+// Local News & Reports (reworked from Pulse)
+// -----------------------------------------------------------------------------
+$router->get('/news', [NewsController::class, 'index'])
+    ->middleware('AuthMiddleware')
+    ->name('news.index');
+$router->get('/pulse', [NewsController::class, 'index'])
+    ->middleware('AuthMiddleware');
+$router->get('/api/news/feed', [NewsController::class, 'feed'])
+    ->middleware('AuthMiddleware');
+$router->get('/api/news/:id', [NewsController::class, 'show'])
+    ->middleware('AuthMiddleware');
+$router->post('/api/news', [NewsController::class, 'store'])
+    ->middleware('AuthMiddleware')
+    ->middleware('CsrfMiddleware');
+$router->post('/api/news/:id/update', [NewsController::class, 'update'])
+    ->middleware('AuthMiddleware')
+    ->middleware('CsrfMiddleware');
+$router->post('/api/news/:id/delete', [NewsController::class, 'destroy'])
+    ->middleware('AuthMiddleware')
+    ->middleware('CsrfMiddleware');
+$router->post('/api/news/:id/helpful', [NewsController::class, 'toggleHelpful'])
+    ->middleware('AuthMiddleware')
+    ->middleware('CsrfMiddleware');
+$router->get('/api/pulse/feed', [PulseController::class, 'feed'])
+    ->middleware('AuthMiddleware');
+$router->post('/api/pulse/alerts', [PulseController::class, 'store'])
+    ->middleware('AuthMiddleware')
+    ->middleware('CsrfMiddleware');
+$router->post('/api/pulse/alerts/:id/confirm', [PulseController::class, 'confirm'])
+    ->middleware('AuthMiddleware')
+    ->middleware('CsrfMiddleware');
+$router->post('/api/pulse/alerts/:id/resolve', [PulseController::class, 'resolve'])
+    ->middleware('AuthMiddleware')
+    ->middleware('CsrfMiddleware');
+
+// -----------------------------------------------------------------------------
+// Post Polls & Threaded Comment Interactions
+// -----------------------------------------------------------------------------
+$router->post('/api/polls/:id/vote', [PostController::class, 'votePoll'])
+    ->middleware('AuthMiddleware')
+    ->middleware('CsrfMiddleware');
+$router->post('/api/comments/:id/like', [PostController::class, 'likeComment'])
+    ->middleware('AuthMiddleware')
+    ->middleware('CsrfMiddleware');
+$router->post('/api/comments/:id/edit', [PostController::class, 'editComment'])
+    ->middleware('AuthMiddleware')
+    ->middleware('CsrfMiddleware');
+$router->post('/api/comments/:id/delete', [PostController::class, 'deleteComment'])
+    ->middleware('AuthMiddleware')
+    ->middleware('CsrfMiddleware');
+
+// -----------------------------------------------------------------------------
+// Custom Saved Collections API
+// -----------------------------------------------------------------------------
+$router->get('/api/saved/collections', [SavedController::class, 'listCollections'])
+    ->middleware('AuthMiddleware');
+$router->post('/api/saved/collections', [SavedController::class, 'createCollection'])
+    ->middleware('AuthMiddleware')
+    ->middleware('CsrfMiddleware');
+$router->post('/api/saved/collections/:id/delete', [SavedController::class, 'deleteCollection'])
+    ->middleware('AuthMiddleware')
+    ->middleware('CsrfMiddleware');
+$router->post('/api/saved/assign', [SavedController::class, 'assignCollection'])
+    ->middleware('AuthMiddleware')
+    ->middleware('CsrfMiddleware');
+
+// -----------------------------------------------------------------------------
+// Rich Messaging Enhancements (Attachments, Typing, Reactions, Edit, Delete)
+// -----------------------------------------------------------------------------
+$router->post('/api/messages/upload', [MessageShareController::class, 'uploadAttachment'])
+    ->middleware('AuthMiddleware')
+    ->middleware('CsrfMiddleware');
+$router->post('/api/messages/typing', [MessageShareController::class, 'setTyping'])
+    ->middleware('AuthMiddleware')
+    ->middleware('CsrfMiddleware');
+$router->post('/api/messages/:id/react', [MessageShareController::class, 'reactDm'])
+    ->middleware('AuthMiddleware')
+    ->middleware('CsrfMiddleware');
+$router->post('/api/messages/:id/edit', [MessageShareController::class, 'editDm'])
+    ->middleware('AuthMiddleware')
+    ->middleware('CsrfMiddleware');
+$router->post('/api/messages/:id/delete', [MessageShareController::class, 'deleteDm'])
+    ->middleware('AuthMiddleware')
+    ->middleware('CsrfMiddleware');
+$router->post('/api/groups/messages/:id/react', [MessageShareController::class, 'reactGroup'])
+    ->middleware('AuthMiddleware')
+    ->middleware('CsrfMiddleware');
+$router->post('/api/groups/messages/:id/edit', [MessageShareController::class, 'editGroup'])
+    ->middleware('AuthMiddleware')
+    ->middleware('CsrfMiddleware');
+$router->post('/api/groups/messages/:id/delete', [MessageShareController::class, 'deleteGroup'])
+    ->middleware('AuthMiddleware')
+    ->middleware('CsrfMiddleware');
+
+// -----------------------------------------------------------------------------
+// Legal, Support & Live Platform Stats
+// -----------------------------------------------------------------------------
+$router->get('/api/stats/live', [PageController::class, 'statsApi']);
+$router->get('/terms', [PageController::class, 'terms'])->name('terms');
+$router->get('/privacy', [PageController::class, 'privacy'])->name('privacy');
+$router->get('/guidelines', [PageController::class, 'guidelines'])->name('guidelines');
+$router->get('/help', [PageController::class, 'help'])->name('help');
+$router->get('/contact', [PageController::class, 'contact'])->name('contact');
+$router->get('/report-bug', [PageController::class, 'reportBug'])->name('report-bug');
+$router->post('/api/support/submit', [PageController::class, 'submitSupport']);
