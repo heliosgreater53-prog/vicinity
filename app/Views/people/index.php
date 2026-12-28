@@ -282,6 +282,22 @@
     font-weight: 500;
     color: var(--text-3);
   }
+  .people-self-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 10.5px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    background: var(--accent-light);
+    color: var(--accent-dark);
+  }
+  [data-theme="dark"] .people-self-pill { color: #4ade80; }
+  .people-list-row.is-self {
+    background: linear-gradient(90deg, hsla(140, 62%, 39%, 0.06), transparent);
+  }
   .people-online-tag {
     display: inline-flex;
     align-items: center;
@@ -638,40 +654,62 @@
     }
 
     function renderDiscoverRow(u) {
-      let primaryBtn = "";
-      if (u.relation === "friend") {
-        primaryBtn = `
-          <button type="button" class="btn-people btn-people-friend js-open-chat" data-user-id="${Number(u.id)}">
-            <i class="fa-solid fa-check"></i> Friends
-          </button>
-        `;
-      } else if (u.relation === "outgoing_pending") {
-        primaryBtn = `
-          <button type="button" class="btn-people btn-people-subtle js-cancel-req" data-user-id="${Number(u.id)}" title="Click to cancel request">
-            <i class="fa-solid fa-clock"></i> Requested
-          </button>
-        `;
-      } else if (u.relation === "incoming_pending") {
-        primaryBtn = `
-          <button type="button" class="btn-people btn-people-primary js-accept-req" data-request-id="${Number(u.request_id)}">
-            <i class="fa-solid fa-user-check"></i> Accept
-          </button>
+      const isSelf = Boolean(u.is_self) || u.relation === "self";
+      let actionsHtml = "";
+
+      if (isSelf) {
+        actionsHtml = `
+          <a href="/people/${Number(u.id)}" class="btn-people btn-people-subtle" style="text-decoration:none;">
+            <i class="fa-regular fa-user"></i> View Profile
+          </a>
+          <a href="/settings" class="btn-people btn-people-primary" style="text-decoration:none;">
+            <i class="fa-solid fa-pen"></i> Edit Profile
+          </a>
         `;
       } else {
-        primaryBtn = `
-          <button type="button" class="btn-people btn-people-primary js-add-friend" data-user-id="${Number(u.id)}">
-            <i class="fa-solid fa-user-plus"></i> Add
+        let primaryBtn = "";
+        if (u.relation === "friend") {
+          primaryBtn = `
+            <button type="button" class="btn-people btn-people-friend js-open-chat" data-user-id="${Number(u.id)}">
+              <i class="fa-solid fa-check"></i> Friends
+            </button>
+          `;
+        } else if (u.relation === "outgoing_pending") {
+          primaryBtn = `
+            <button type="button" class="btn-people btn-people-subtle js-cancel-req" data-user-id="${Number(u.id)}" title="Click to cancel request">
+              <i class="fa-solid fa-clock"></i> Requested
+            </button>
+          `;
+        } else if (u.relation === "incoming_pending") {
+          primaryBtn = `
+            <button type="button" class="btn-people btn-people-primary js-accept-req" data-request-id="${Number(u.request_id)}">
+              <i class="fa-solid fa-user-check"></i> Accept
+            </button>
+          `;
+        } else {
+          primaryBtn = `
+            <button type="button" class="btn-people btn-people-primary js-add-friend" data-user-id="${Number(u.id)}">
+              <i class="fa-solid fa-user-plus"></i> Add
+            </button>
+          `;
+        }
+        actionsHtml = `
+          ${primaryBtn}
+          <button type="button" class="btn-people btn-people-danger js-block-user" data-user-id="${Number(u.id)}">
+            <i class="fa-solid fa-ban"></i> Block
           </button>
         `;
       }
 
       return `
-        <div class="people-list-row" data-user-id="${Number(u.id)}">
+        <div class="people-list-row${isSelf ? " is-self" : ""}" data-user-id="${Number(u.id)}">
           <a class="people-row-main" href="/people/${Number(u.id)}">
             ${renderAvatarHtml(u)}
             <div class="people-row-info">
               <div class="people-row-title">
                 <span class="people-row-name">${escHtml(u.name)}</span>
+                ${u.is_verified ? `<i class="fa-solid fa-circle-check" style="color:#0ea5e9;font-size:12px;" title="Verified Neighbor"></i>` : ""}
+                ${isSelf ? `<span class="people-self-pill">You</span>` : ""}
                 ${u.handle ? `<span class="people-row-handle">@${escHtml(u.handle)}</span>` : ""}
                 <span class="people-online-tag ${u.is_online ? "online" : ""}">
                   &bull; ${escHtml(u.is_online ? "Online" : (u.status_label || "Offline"))}
@@ -679,15 +717,12 @@
               </div>
               <div class="people-row-sub">
                 <span><i class="fa-solid fa-location-dot" style="color:var(--accent);"></i> ${escHtml(u.community_label || "Neighborhood member")}</span>
-                ${renderMutualBadge(u)}
+                ${isSelf ? "" : renderMutualBadge(u)}
               </div>
             </div>
           </a>
           <div class="people-row-actions">
-            ${primaryBtn}
-            <button type="button" class="btn-people btn-people-danger js-block-user" data-user-id="${Number(u.id)}">
-              <i class="fa-solid fa-ban"></i> Block
-            </button>
+            ${actionsHtml}
           </div>
         </div>
       `;

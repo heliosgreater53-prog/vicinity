@@ -881,16 +881,20 @@ main aside .create-post:hover,
   gap: 14px;
 }
 .post {
+  position: relative;
   background: var(--surface);
   border: 1.5px solid var(--border-light);
   border-radius: var(--r-lg);
   padding: 18px;
-  overflow: hidden;
+  overflow: visible;
   box-shadow: var(--shadow-sm);
   transition:
     box-shadow var(--t-normal),
     border-color var(--t-normal),
     transform var(--t-normal);
+}
+.post:has(.post-menu.open) {
+  z-index: 40;
 }
 .post:hover {
   box-shadow: var(--shadow-md);
@@ -968,7 +972,7 @@ main aside .create-post:hover,
   position: absolute;
   top: calc(100% + 4px);
   right: 0;
-  min-width: 160px;
+  min-width: 195px;
   background: var(--surface);
   border: 1.5px solid var(--border-light);
   border-radius: var(--r-md);
@@ -982,7 +986,7 @@ main aside .create-post:hover,
     opacity 0.15s,
     visibility 0.15s,
     transform 0.15s var(--ease-spring);
-  z-index: var(--z-dropdown);
+  z-index: 60;
 }
 .post-menu:hover .post-menu-dropdown,
 .post-menu.open .post-menu-dropdown {
@@ -1001,6 +1005,7 @@ main aside .create-post:hover,
   color: var(--text-1);
   font-size: 13px;
   font-weight: 500;
+  white-space: nowrap;
   transition: background var(--t-fast);
 }
 .post-menu-item:hover {

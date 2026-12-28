@@ -4,6 +4,9 @@
 
 <?php
   $profile       = $profile ?? [];
+  $badges        = $badges ?? [];
+  $storeListings = $storeListings ?? [];
+  $giveawayWins  = $giveawayWins ?? [];
   $businesses    = $businesses ?? [];
   $hostedEvents  = $hostedEvents ?? [];
   $communities   = $communities ?? [];
@@ -249,7 +252,7 @@
   }
   .profile-stats-strip {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: 10px;
     padding-top: 14px;
     border-top: 1px solid var(--border-light);
@@ -538,6 +541,36 @@
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
   }
+  .profile-badges-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+    margin: 0 0 12px;
+  }
+  .profile-badge-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    font-weight: 700;
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--text-1);
+  }
+  .profile-badge-pill.tone-sky     { background: rgba(14,165,233,0.12); color: #0369a1; border-color: rgba(14,165,233,0.28); }
+  .profile-badge-pill.tone-amber   { background: rgba(245,158,11,0.13); color: #b45309; border-color: rgba(245,158,11,0.3); }
+  .profile-badge-pill.tone-gold    { background: rgba(234,179,8,0.14);  color: #a16207; border-color: rgba(234,179,8,0.32); }
+  .profile-badge-pill.tone-emerald { background: var(--accent-light); color: var(--accent-dark); border-color: transparent; }
+  .profile-badge-pill.tone-indigo  { background: rgba(99,102,241,0.12); color: #4338ca; border-color: rgba(99,102,241,0.28); }
+  .profile-badge-pill.tone-slate   { background: rgba(100,116,139,0.13); color: #475569; border-color: rgba(100,116,139,0.28); }
+  [data-theme="dark"] .profile-badge-pill.tone-sky     { color: #38bdf8; }
+  [data-theme="dark"] .profile-badge-pill.tone-amber   { color: #fbbf24; }
+  [data-theme="dark"] .profile-badge-pill.tone-gold    { color: #facc15; }
+  [data-theme="dark"] .profile-badge-pill.tone-emerald { color: #4ade80; }
+  [data-theme="dark"] .profile-badge-pill.tone-indigo  { color: #a5b4fc; }
+  [data-theme="dark"] .profile-badge-pill.tone-slate   { color: #cbd5e1; }
 </style>
 <?php $this->endSection(); ?>
 
@@ -557,7 +590,8 @@
       <div class="profile-hero-top">
         <div class="profile-identity-wrap">
           <div class="profile-avatar-lg-wrap">
-            <div class="profile-avatar-lg">
+            <?php $pFlairCls = !empty($profile['profile_flair']) ? ' flair-ring-' . preg_replace('/[^a-z0-9_-]/', '', (string) $profile['profile_flair']) : ''; ?>
+            <div class="profile-avatar-lg<?= e($pFlairCls) ?>">
               <?php if (!empty($profile['avatar'])): ?>
                 <img src="<?= e($profile['avatar']) ?>" alt="<?= e($profile['name']) ?>" />
               <?php else: ?>
@@ -569,6 +603,9 @@
           <div class="profile-title-col">
             <div class="profile-name-row">
               <h1><?= e($profile['name']) ?></h1>
+              <?php if (!empty($profile['is_verified'])): ?>
+                <i class="fa-solid fa-circle-check" style="color:#0ea5e9;font-size:18px;" title="Verified Neighbor"></i>
+              <?php endif; ?>
               <?php if (!empty($profile['handle'])): ?>
                 <span class="profile-handle">@<?= e($profile['handle']) ?></span>
               <?php endif; ?>
@@ -582,6 +619,9 @@
 
         <div class="profile-actions-bar" id="profileMainActions" data-target-id="<?= $targetId ?>">
           <?php if ($isSelf): ?>
+            <a href="/points" class="btn-prof btn-prof-subtle">
+              <i class="fa-solid fa-coins" style="color:#f59e0b;"></i> <?= (int) ($pointsSummary['balance'] ?? 0) ?> pts &middot; Point Shop
+            </a>
             <a href="/settings" class="btn-prof btn-prof-primary">
               <i class="fa-solid fa-pen"></i> Edit Profile
             </a>
@@ -626,6 +666,24 @@
         </div>
       </div>
 
+      <?php $tier = $pointsSummary['tier'] ?? null; ?>
+      <?php if ($tier || !empty($badges)): ?>
+        <div class="profile-badges-row" aria-label="Trust Tier and Neighborhood Badges">
+          <?php if ($tier): ?>
+            <span class="profile-badge-pill tone-<?= e($tier['tone'] ?? 'slate') ?>" title="Automatic Trust Tier (<?= (int) ($pointsSummary['lifetime'] ?? 0) ?> lifetime pts)">
+              <i class="fa-solid <?= e($tier['icon'] ?? 'fa-seedling') ?>"></i>
+              <?= e($tier['label'] ?? 'New Neighbor') ?>
+            </span>
+          <?php endif; ?>
+          <?php foreach ($badges as $b): ?>
+            <span class="profile-badge-pill tone-<?= e($b['tone']) ?>">
+              <i class="fa-solid <?= e($b['icon']) ?>"></i>
+              <?= e($b['label']) ?>
+            </span>
+          <?php endforeach; ?>
+        </div>
+      <?php endif; ?>
+
       <?php if (!empty($profile['bio'])): ?>
         <p class="profile-bio"><?= e($profile['bio']) ?></p>
       <?php else: ?>
@@ -663,6 +721,10 @@
 
       <div class="profile-stats-strip">
         <div class="profile-stat-box">
+          <span class="profile-stat-num" style="color:var(--accent);"><?= (int) ($pointsSummary['lifetime'] ?? 0) ?></span>
+          <span class="profile-stat-lbl">Vicinity Pts</span>
+        </div>
+        <div class="profile-stat-box">
           <span class="profile-stat-num"><?= count($businesses) ?></span>
           <span class="profile-stat-lbl"><?= count($businesses) === 1 ? 'Business' : 'Businesses' ?></span>
         </div>
@@ -684,8 +746,62 @@
 
   <!-- Main Two-Column Details -->
   <div class="profile-sections-grid">
-    <!-- Left Column: Businesses, Hosted Events, Communities -->
+    <!-- Left Column: Recent Posts, Businesses, Hosted Events, Communities -->
     <div class="profile-col">
+      <!-- Recent Public Posts -->
+      <section class="profile-section-card">
+        <div class="profile-section-head">
+          <h2><i class="fa-solid fa-message"></i> Recent Posts</h2>
+          <span class="profile-section-count"><?= count($userPosts ?? []) ?></span>
+        </div>
+        <?php if (!empty($userPosts)): ?>
+          <div class="profile-entity-list">
+            <?php foreach ($userPosts as $up): ?>
+              <a class="profile-entity-row" href="/home?post=<?= (int) $up['id'] ?>" style="align-items:flex-start;">
+                <div class="profile-entity-left" style="align-items:flex-start;">
+                  <?php if (!empty($up['media_url'])): ?>
+                    <div class="profile-entity-thumb">
+                      <img src="<?= e($up['media_url']) ?>" alt="Post media" />
+                    </div>
+                  <?php else: ?>
+                    <div class="profile-entity-thumb" style="display:flex;align-items:center;justify-content:center;color:var(--accent);background:var(--accent-light);">
+                      <i class="fa-solid fa-pen-to-square"></i>
+                    </div>
+                  <?php endif; ?>
+                  <div class="profile-entity-info">
+                    <div class="profile-entity-title">
+                      <?php if (!empty($up['title'])): ?>
+                        <span><?= e($up['title']) ?></span>
+                      <?php endif; ?>
+                      <span class="profile-chip"><?= e($up['type_label']) ?></span>
+                      <?php if (!empty($up['is_boosted'])): ?>
+                        <span class="profile-chip" style="background:rgba(245,158,11,0.14);color:#b45309;border-color:transparent;"><i class="fa-solid fa-bolt"></i> Boosted</span>
+                      <?php endif; ?>
+                    </div>
+                    <?php if (!empty($up['excerpt'])): ?>
+                      <div style="font-size:13px;color:var(--text-2);margin-top:4px;line-height:1.45;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;">
+                        <?= e($up['excerpt']) ?>
+                      </div>
+                    <?php endif; ?>
+                    <div class="profile-entity-sub" style="margin-top:5px;">
+                      <?= e($up['date_label']) ?> &bull;
+                      <i class="fa-regular fa-thumbs-up"></i> <?= (int) $up['likes_count'] ?> &bull;
+                      <i class="fa-regular fa-comment"></i> <?= (int) $up['comments_count'] ?>
+                    </div>
+                  </div>
+                </div>
+                <i class="fa-solid fa-chevron-right" style="color:var(--text-3);font-size:12px;margin-top:4px;"></i>
+              </a>
+            <?php endforeach; ?>
+          </div>
+        <?php else: ?>
+          <div class="profile-empty-subtle">
+            <i class="fa-regular fa-message"></i>
+            <span>No public posts shared yet.</span>
+          </div>
+        <?php endif; ?>
+      </section>
+
       <!-- Businesses -->
       <section class="profile-section-card">
         <div class="profile-section-head">
@@ -813,8 +929,120 @@
       </section>
     </div>
 
-    <!-- Right Column: User's Friends (with Mutual badge + Add Friend button) -->
+    <!-- Right Column: News Reports, Active Store Listings, Giveaway Wins & Friends -->
     <div class="profile-col">
+      <!-- Published News Reports -->
+      <?php if (!empty($userNews) || $isSelf): ?>
+      <section class="profile-section-card">
+        <div class="profile-section-head">
+          <h2><i class="fa-solid fa-newspaper"></i> News Reports</h2>
+          <span class="profile-section-count"><?= count($userNews ?? []) ?></span>
+        </div>
+        <?php if (!empty($userNews)): ?>
+          <div class="profile-entity-list">
+            <?php foreach ($userNews as $un): ?>
+              <a class="profile-entity-row" href="/news?article=<?= (int) $un['id'] ?>">
+                <div class="profile-entity-left">
+                  <div class="profile-entity-thumb" style="display:flex;align-items:center;justify-content:center;color:var(--accent);background:var(--accent-light);">
+                    <i class="fa-solid fa-newspaper"></i>
+                  </div>
+                  <div class="profile-entity-info">
+                    <div class="profile-entity-title">
+                      <span><?= e($un['headline']) ?></span>
+                      <?php if (!empty($un['is_breaking'])): ?>
+                        <span class="profile-chip" style="background:rgba(239,68,68,0.14);color:#dc2626;border-color:transparent;"><i class="fa-solid fa-bolt"></i> Breaking</span>
+                      <?php endif; ?>
+                    </div>
+                    <div class="profile-entity-sub">
+                      <?= e($un['category']) ?><?= !empty($un['area']) ? ' &bull; ' . e($un['area']) : '' ?> &bull; <?= e($un['date_label']) ?> &bull; <?= (int) $un['helpful_count'] ?> helpful
+                    </div>
+                  </div>
+                </div>
+                <i class="fa-solid fa-chevron-right" style="color:var(--text-3);font-size:12px;"></i>
+              </a>
+            <?php endforeach; ?>
+          </div>
+        <?php else: ?>
+          <div class="profile-empty-subtle">
+            <i class="fa-regular fa-newspaper"></i>
+            <span>No news reports published yet. <a href="/news" style="color:var(--accent);font-weight:700;text-decoration:none;">Write one</a></span>
+          </div>
+        <?php endif; ?>
+      </section>
+      <?php endif; ?>
+
+      <!-- Active Store Listings -->
+      <section class="profile-section-card">
+        <div class="profile-section-head">
+          <h2><i class="fa-solid fa-bag-shopping"></i> Active Store Listings</h2>
+          <span class="profile-section-count"><?= count($storeListings) ?></span>
+        </div>
+        <?php if (!empty($storeListings)): ?>
+          <div class="profile-entity-list">
+            <?php foreach ($storeListings as $sl): ?>
+              <a class="profile-entity-row" href="/store/<?= (int) $sl['id'] ?>">
+                <div class="profile-entity-left">
+                  <div class="profile-entity-thumb">
+                    <img src="<?= e($sl['thumb']) ?>" alt="<?= e($sl['title']) ?>" />
+                  </div>
+                  <div class="profile-entity-info">
+                    <div class="profile-entity-title">
+                      <span><?= e($sl['title']) ?></span>
+                      <span class="profile-chip accent"><?= e($sl['price_label']) ?></span>
+                    </div>
+                    <div class="profile-entity-sub">
+                      <i class="fa-solid fa-location-dot" style="color:var(--accent);margin-right:4px;"></i>
+                      <?= e($sl['location']) ?> &bull; <?= e(ucfirst($sl['status'])) ?>
+                    </div>
+                  </div>
+                </div>
+                <i class="fa-solid fa-chevron-right" style="color:var(--text-3);font-size:12px;"></i>
+              </a>
+            <?php endforeach; ?>
+          </div>
+        <?php else: ?>
+          <div class="profile-empty-subtle">
+            <i class="fa-solid fa-bag-shopping"></i>
+            <span>No active store listings right now.</span>
+          </div>
+        <?php endif; ?>
+      </section>
+
+      <!-- Giveaway Wins -->
+      <?php if (!empty($giveawayWins)): ?>
+      <section class="profile-section-card">
+        <div class="profile-section-head">
+          <h2><i class="fa-solid fa-trophy" style="color:#f59e0b;"></i> Giveaway Wins</h2>
+          <span class="profile-section-count"><?= count($giveawayWins) ?></span>
+        </div>
+        <div class="profile-entity-list">
+          <?php foreach ($giveawayWins as $gw): ?>
+            <a class="profile-entity-row" href="/store?tab=giveaways&amp;past=1">
+              <div class="profile-entity-left">
+                <div class="profile-entity-thumb" style="display:flex;align-items:center;justify-content:center;background:rgba(245,158,11,0.14);color:#f59e0b;">
+                  <?php if (!empty($gw['image_url'])): ?>
+                    <img src="<?= e($gw['image_url']) ?>" alt="<?= e($gw['prize_name']) ?>" />
+                  <?php else: ?>
+                    <i class="fa-solid fa-trophy"></i>
+                  <?php endif; ?>
+                </div>
+                <div class="profile-entity-info">
+                  <div class="profile-entity-title">
+                    <span><?= e($gw['prize_name']) ?></span>
+                    <span class="profile-chip" style="background:rgba(245,158,11,0.15);color:#b45309;border-color:transparent;">Winner</span>
+                  </div>
+                  <div class="profile-entity-sub">
+                    <?= e($gw['title']) ?> &bull; Hosted by <?= e($gw['host_name']) ?> &bull; <?= e($gw['ended_label']) ?>
+                  </div>
+                </div>
+              </div>
+              <i class="fa-solid fa-chevron-right" style="color:var(--text-3);font-size:12px;"></i>
+            </a>
+          <?php endforeach; ?>
+        </div>
+      </section>
+      <?php endif; ?>
+
       <section class="profile-section-card">
         <div class="profile-section-head">
           <h2><i class="fa-solid fa-user-group"></i> Friends</h2>

@@ -63,14 +63,27 @@ class EventController extends Controller
         $savedEventIds = SavedItem::savedIdsForUser($userId, 'event');
 
         $totalGoing = 0;
+        $calendarEvents = [];
         foreach ($upcomingEvents as $ev) {
             $totalGoing += (int) ($ev->attendees_count ?? 0);
+            $eid = (int) $ev->id;
+            $calendarEvents[] = [
+                'id'              => $eid,
+                'title'           => (string) $ev->title,
+                'event_date'      => (string) $ev->event_date,
+                'time_label'      => $ev->formattedTime(),
+                'location'        => $ev->displayLocation(),
+                'category'        => $ev->categoryLabel(),
+                'attendees_count' => (int) ($ev->attendees_count ?? 0),
+                'going'           => isset($rsvpedEventIds[$eid]),
+            ];
         }
 
         return $this->view('events.index', [
             'title'               => 'Upcoming Events – Vicinity',
             'events'              => $upcomingEvents,
             'myEvents'            => $myEvents,
+            'calendarEvents'      => $calendarEvents,
             'featuredEvents'      => $partitioned['featured'],
             'nextSevenDaysEvents' => $partitioned['next_seven_days'],
             'allWeekByDay'        => $partitioned['all_week_by_day'],
@@ -541,5 +554,69 @@ class EventController extends Controller
         } catch (\Throwable) {
             return $this->json(['error' => 'Could not load event details.'], 500);
         }
+    }
+
+    // ── GET /events/:id/ics ──────────────────────────────────────────────────
+
+    public function exportIcs(Request $request, string|int $id): Response
+    {
+        if (!auth()->check()) {
+            return $this->redirect('/login');
+        }
+
+        $eventId = (int) $id;
+        $row     = Database::getInstance()->table('events')->find($eventId);
+        if (!$row) {
+            session()->flash('error', 'Event not found.');
+            return $this->redirect('/events');
+        }
+
+        $ev = Event::hydrate($row);
+        $dateRaw  = (string) ($ev->event_date ?: date('Y-m-d'));
+        $timeRaw  = trim((string) ($ev->event_time ?: '09:00:00'));
+        $startTs  = strtotime($dateRaw . ' ' . $timeRaw) ?: strtotime($dateRaw);
+        $endDate  = trim((string) ($ev->end_date ?: $dateRaw));
+        $endTime  = trim((string) ($ev->end_time ?: ''));
+        $endTs    = $endTime !== '' ? (strtotime($endDate . ' ' . $endTime) ?: ($startTs + 7200)) : ($startTs + 7200);
+        if ($endTs <= $startTs) {
+            $endTs = $startTs + 3600;
+        }
+
+        $icsEsc = static function (string $s): string {
+            $s = str_replace(["\\", ";", ","], ["\\\\", "\\;", "\\,"], $s);
+            return str_replace(["\r\n", "\n", "\r"], "\\n", $s);
+        };
+
+        $dtStart = gmdate('Ymd\THis\Z', $startTs);
+        $dtEnd   = gmdate('Ymd\THis\Z', $endTs);
+        $dtStamp = gmdate('Ymd\THis\Z');
+        $uid     = "vicinity-event-{$eventId}@vicinity.local";
+        $loc     = $ev->displayLocation();
+        $desc    = trim((string) ($ev->description ?: 'Community event on Vicinity.'));
+
+        $lines = [
+            'BEGIN:VCALENDAR',
+            'VERSION:2.0',
+            'PRODID:-//Vicinity//Community Events//EN',
+            'CALSCALE:GREGORIAN',
+            'METHOD:PUBLISH',
+            'BEGIN:VEVENT',
+            'UID:' . $uid,
+            'DTSTAMP:' . $dtStamp,
+            'DTSTART:' . $dtStart,
+            'DTEND:' . $dtEnd,
+            'SUMMARY:' . $icsEsc((string) $ev->title),
+            'DESCRIPTION:' . $icsEsc($desc),
+            'LOCATION:' . $icsEsc($loc),
+            'END:VEVENT',
+            'END:VCALENDAR',
+        ];
+        $icsBody = implode("\r\n", $lines) . "\r\n";
+
+        return Response::make($icsBody, 200, [
+            'Content-Type'        => 'text/calendar; charset=utf-8',
+            'Content-Disposition' => 'attachment; filename="vicinity-event-' . $eventId . '.ics"',
+            'Cache-Control'       => 'no-store',
+        ]);
     }
 }

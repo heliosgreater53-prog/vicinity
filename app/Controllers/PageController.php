@@ -28,7 +28,7 @@ class PageController extends Controller
             $stats['communities'] = (int) $pdo->query("SELECT COUNT(*) FROM communities")->fetchColumn();
             $stats['businesses']  = (int) $pdo->query("SELECT COUNT(*) FROM businesses")->fetchColumn();
             $stats['events']      = (int) $pdo->query("SELECT COUNT(*) FROM events")->fetchColumn();
-            $stats['posts']       = (int) $pdo->query("SELECT COUNT(*) FROM posts")->fetchColumn();
+            $stats['posts']       = (int) $pdo->query("SELECT COUNT(*) FROM posts WHERE deleted_at IS NULL")->fetchColumn();
             $stats['store_items'] = (int) $pdo->query("SELECT COUNT(*) FROM store_items")->fetchColumn();
         } catch (\Throwable) {
             // graceful fallback
@@ -50,7 +50,7 @@ class PageController extends Controller
                 'communities' => (int) $pdo->query("SELECT COUNT(*) FROM communities")->fetchColumn(),
                 'businesses'  => (int) $pdo->query("SELECT COUNT(*) FROM businesses")->fetchColumn(),
                 'events'      => (int) $pdo->query("SELECT COUNT(*) FROM events")->fetchColumn(),
-                'posts'       => (int) $pdo->query("SELECT COUNT(*) FROM posts")->fetchColumn(),
+                'posts'       => (int) $pdo->query("SELECT COUNT(*) FROM posts WHERE deleted_at IS NULL")->fetchColumn(),
                 'store_items' => (int) $pdo->query("SELECT COUNT(*) FROM store_items")->fetchColumn(),
                 'alerts'      => (int) $pdo->query("SELECT COUNT(*) FROM pulse_alerts WHERE status = 'active'")->fetchColumn(),
                 'updated_at'  => date('g:i A'),

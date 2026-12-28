@@ -52,6 +52,11 @@ class User extends Model
         'lga',
         'is_verified',
         'verified_at',
+        'profile_flair',
+        'role',
+        'is_suspended',
+        'suspended_until',
+        'ban_reason',
     ];
 
     protected static array $hidden = [
@@ -112,5 +117,41 @@ class User extends Model
     public function isVerified(): bool
     {
         return (bool) ($this->is_verified ?? false);
+    }
+
+    public function role(): string
+    {
+        $r = strtolower(trim((string) ($this->role ?? 'member')));
+        return in_array($r, ['admin', 'moderator', 'member'], true) ? $r : 'member';
+    }
+
+    public function isAdmin(): bool
+    {
+        return $this->role() === 'admin';
+    }
+
+    public function isModerator(): bool
+    {
+        return $this->role() === 'moderator';
+    }
+
+    public function isStaff(): bool
+    {
+        return in_array($this->role(), ['admin', 'moderator'], true);
+    }
+
+    public function isSuspended(): bool
+    {
+        if (empty($this->is_suspended)) {
+            return false;
+        }
+        $until = trim((string) ($this->suspended_until ?? ''));
+        if ($until !== '') {
+            $ts = strtotime($until);
+            if ($ts !== false && $ts <= time()) {
+                return false;
+            }
+        }
+        return true;
     }
 }

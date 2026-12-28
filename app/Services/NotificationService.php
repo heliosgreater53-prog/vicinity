@@ -338,6 +338,59 @@ class NotificationService
                 ]);
             }
 
+            // 1b. RSVP-specific 24h & 1h countdown reminders tracked in event_reminders_sent
+            try {
+                $rsvpStmt = $pdo->prepare(
+                    "SELECT e.id, e.title, e.event_date, e.event_time, e.venue, e.location, e.is_online
+                       FROM event_rsvps er
+                       JOIN events e ON e.id = er.event_id
+                      WHERE er.user_id = :uid
+                        AND e.event_date >= CURDATE()
+                        AND e.event_date <= DATE_ADD(CURDATE(), INTERVAL 2 DAY)"
+                );
+                $rsvpStmt->execute([':uid' => $userId]);
+                $nowTs = time();
+                $insRem = $pdo->prepare(
+                    "INSERT IGNORE INTO event_reminders_sent (event_id, user_id, window_key, sent_at)
+                     VALUES (:eid, :uid, :wk, NOW())"
+                );
+                foreach ($rsvpStmt->fetchAll(\PDO::FETCH_ASSOC) as $rev) {
+                    $evTime  = trim((string) ($rev['event_time'] ?? ''));
+                    $startTs = strtotime((string) $rev['event_date'] . ' ' . ($evTime !== '' ? $evTime : '09:00:00'));
+                    if ($startTs === false) {
+                        continue;
+                    }
+                    $diff = $startTs - $nowTs;
+                    if ($diff <= 0 || $diff > 86400) {
+                        continue;
+                    }
+                    $windowKey = $diff <= 3600 ? '1h' : '24h';
+                    $insRem->execute([
+                        ':eid' => (int) $rev['id'],
+                        ':uid' => $userId,
+                        ':wk'  => $windowKey,
+                    ]);
+                    if ($insRem->rowCount() > 0) {
+                        $place = ($rev['is_online'] ?? 'no') === 'yes'
+                            ? 'Online event'
+                            : trim((string) ($rev['venue'] ?: $rev['location'] ?: 'Your neighborhood'));
+                        $timeLabel = $evTime !== '' ? date('g:i A', $startTs) : 'Today';
+                        self::notifyUser($userId, [
+                            'title'      => ($windowKey === '1h' ? 'Starting soon: ' : 'Tomorrow/Today: ') . (string) $rev['title'],
+                            'message'    => ($windowKey === '1h'
+                                ? "Starts in under an hour ({$timeLabel}) at {$place}."
+                                : "Reminder: You're RSVP'd for {$timeLabel} at {$place}."),
+                            'type'       => 'event_rsvp_reminder_' . $windowKey,
+                            'category'   => 'events',
+                            'icon'       => 'fa-solid fa-bell',
+                            'icon_color' => '#36a036',
+                            'link'       => '/events?event=' . (int) $rev['id'],
+                            'dedupe_key' => 'rsvp_rem:' . (int) $rev['id'] . ':' . $userId . ':' . $windowKey,
+                        ]);
+                    }
+                }
+            } catch (\Throwable) {}
+
             // 2. Vicinity platform broadcasts (active rows in vicinity_broadcasts)
             $bStmt = $pdo->query(
                 "SELECT id, title, message, category, link

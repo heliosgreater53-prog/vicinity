@@ -64,6 +64,14 @@ class Database
             \PDO::ATTR_DEFAULT_FETCH_MODE => \PDO::FETCH_ASSOC,
             \PDO::ATTR_EMULATE_PREPARES   => false,
         ]);
+
+        // Keep MySQL NOW()/timestamps locked to the exact same offset as PHP
+        try {
+            $offset = (new \DateTimeImmutable('now'))->format('P');
+            $this->pdo->exec("SET time_zone = '{$offset}'");
+        } catch (\Throwable) {
+            // Ignore if DB user lacks permission
+        }
     }
 
     public function getPdo(): \PDO

@@ -6,6 +6,7 @@ namespace App\Controllers;
 
 use App\Models\SavedItem;
 use App\Services\NotificationService;
+use App\Services\PollService;
 use Core\Controller;
 use Core\Database;
 use Core\Request;
@@ -926,28 +927,43 @@ class GroupController extends Controller
         $postsStmt = $pdo->prepare(
             "SELECT p.id, p.user_id, p.community_id, p.post_type, p.title, p.content,
                     p.media_url, p.video_url, p.document_url, p.document_name,
-                    p.allow_comments, p.is_anonymous, p.likes_count, p.comments_count, p.created_at,
+                    p.allow_comments, p.is_anonymous, p.likes_count, p.dislikes_count, p.comments_count, p.created_at, p.edited_at,
                     u.name AS author_name, u.handle AS author_handle,
-                    c.name AS group_name
+                    c.name AS group_name,
+                    pr.reaction AS _user_reaction,
+                    (pp.id IS NOT NULL) AS _is_pinned,
+                    (prep.id IS NOT NULL) AS _is_reported
                FROM posts p
                LEFT JOIN users u ON u.id = p.user_id
                LEFT JOIN communities c ON c.id = p.community_id
-              WHERE p.feed = 'group' AND p.community_id = :cid
-              ORDER BY p.created_at DESC, p.id DESC
+               LEFT JOIN post_reactions pr ON pr.post_id = p.id AND pr.user_id = :uid1
+               LEFT JOIN post_pins pp ON pp.post_id = p.id AND pp.user_id = :uid2
+               LEFT JOIN post_reports prep ON prep.post_id = p.id AND prep.user_id = :uid3
+              WHERE p.feed = 'group' AND p.deleted_at IS NULL AND p.community_id = :cid
+              ORDER BY (pp.id IS NOT NULL) DESC, p.created_at DESC, p.id DESC
               LIMIT 50"
         );
-        $postsStmt->execute([':cid' => $communityId]);
+        $postsStmt->execute([
+            ':uid1' => $userId,
+            ':uid2' => $userId,
+            ':uid3' => $userId,
+            ':cid'  => $communityId,
+        ]);
         $rawPosts = $postsStmt->fetchAll(\PDO::FETCH_ASSOC);
 
         $savedPostIds = SavedItem::savedIdsForUser($userId, 'post');
+        $postIds      = array_map(static fn (array $p): int => (int) $p['id'], $rawPosts);
+        $pollsByPost  = PollService::forPosts($postIds, $userId);
 
-        $posts = array_map(function (array $p) use ($savedPostIds): array {
+        $posts = array_map(function (array $p) use ($savedPostIds, $pollsByPost, $userId): array {
             $isAnon     = ((int) ($p['is_anonymous'] ?? 0)) === 1;
             $authorName = $isAnon ? 'Anonymous Neighbor' : ($p['author_name'] ?: 'Community Member');
             $typeKey    = strtolower(trim((string) ($p['post_type'] ?? 'general')));
+            $pid        = (int) $p['id'];
             return [
-                'id'              => (int) $p['id'],
+                'id'              => $pid,
                 'user_id'         => (int) $p['user_id'],
+                'is_mine'         => (int) $p['user_id'] === $userId,
                 'community_id'    => (int) $p['community_id'],
                 'post_type'       => $typeKey,
                 'post_type_label' => \App\Models\Post::TYPE_LABELS[$typeKey] ?? 'General',
@@ -964,8 +980,14 @@ class GroupController extends Controller
                 'allow_comments'  => ((int) ($p['allow_comments'] ?? 1)) === 1,
                 'is_anonymous'    => $isAnon,
                 'likes_count'     => (int) ($p['likes_count'] ?? 0),
+                'dislikes_count'  => (int) ($p['dislikes_count'] ?? 0),
+                'user_reaction'   => $p['_user_reaction'] ?? null,
+                'is_pinned'       => (bool) ($p['_is_pinned'] ?? false),
+                'is_reported'     => (bool) ($p['_is_reported'] ?? false),
+                'is_edited'       => !empty($p['edited_at']),
                 'comments_count'  => (int) ($p['comments_count'] ?? 0),
-                'is_saved'        => isset($savedPostIds[(int) $p['id']]),
+                'is_saved'        => isset($savedPostIds[$pid]),
+                'poll'            => $pollsByPost[$pid] ?? null,
                 'created_at'      => $p['created_at'],
                 'formatted_date'  => date('M j, Y', strtotime($p['created_at'])),
             ];

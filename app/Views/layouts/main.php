@@ -7,6 +7,13 @@
   $pendingRequestsCount = auth()->check()
     ? \App\Controllers\PeopleController::pendingRequestsCountForUser((int) auth()->id())
     : 0;
+  $layoutPoints = auth()->check()
+    ? \App\Services\PointsService::summaryForUser((int) auth()->id())
+    : null;
+  $layoutFlair = $layoutPoints['active_flair'] ?? null;
+  $layoutFlairClass = $layoutFlair
+    ? ' flair-ring-' . preg_replace('/[^a-z0-9_-]/', '', (string) $layoutFlair)
+    : '';
   $layoutSettings   = auth()->check()
     ? \App\Services\UserSettingsService::getForUser((int) auth()->id())
     : ['preferences' => \App\Services\UserSettingsService::defaults()];
@@ -125,9 +132,25 @@
         flex-shrink: 0;
       }
       .search-suggest-icon.posts       { background: rgba(34, 197, 94, 0.14); color: #16a34a; }
+      .search-suggest-icon.people      { background: rgba(99, 102, 241, 0.14); color: #4f46e5; }
+      .search-suggest-icon.store       { background: rgba(236, 72, 153, 0.14); color: #db2777; }
       .search-suggest-icon.businesses  { background: rgba(245, 158, 11, 0.15); color: #d97706; }
       .search-suggest-icon.events      { background: rgba(139, 92, 246, 0.14); color: #7c3aed; }
+      .search-suggest-icon.news        { background: rgba(239, 68, 68, 0.14); color: #dc2626; }
       .search-suggest-icon.communities { background: rgba(14, 165, 233, 0.14); color: #0284c7; }
+      .search-suggest-all-link {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 10px 14px;
+        border-top: 1px solid var(--border-light);
+        font-size: 13px;
+        font-weight: 700;
+        color: var(--accent);
+        text-decoration: none;
+        background: var(--surface-2);
+      }
+      .search-suggest-all-link:hover { background: var(--accent-light); }
       .search-suggest-body {
         flex: 1;
         min-width: 0;
@@ -1262,39 +1285,323 @@
         }
       }
 
-      /* Header Store Link */
+      /* Header Right – Cohesive, Uncluttered Action Bar */
+      .header-right {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .header-actions-group {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .header-divider {
+        width: 1px;
+        height: 22px;
+        background: var(--border);
+        margin: 0 2px;
+        flex-shrink: 0;
+        opacity: 0.85;
+      }
+      .header-right .create-wrapper {
+        margin-left: 0;
+      }
+      .header-right .create-btn {
+        height: 36px;
+        padding: 0 14px;
+        border-radius: var(--r-full);
+        font-size: 13px;
+        font-weight: 600;
+        gap: 6px;
+        box-shadow: 0 2px 10px hsla(140, 62%, 39%, 0.24);
+      }
+      .header-right .create-btn:hover {
+        box-shadow: 0 4px 14px hsla(140, 62%, 39%, 0.34);
+      }
+
+      /* Header Store Link (Ghost pill matching 36px height) */
       .header-store-link {
         display: inline-flex;
         align-items: center;
-        gap: 6px;
-        padding: 7px 13px;
+        gap: 7px;
+        height: 36px;
+        padding: 0 13px;
         border-radius: var(--r-full);
-        border: 1px solid var(--border);
-        background: var(--surface-2);
-        color: var(--text-1);
+        border: 1px solid transparent;
+        background: transparent;
+        color: var(--text-2);
         font-size: 13px;
         font-weight: 600;
         text-decoration: none;
-        transition: all var(--t-fast);
+        transition: background var(--t-fast), color var(--t-fast), border-color var(--t-fast);
         white-space: nowrap;
       }
       .header-store-link i {
-        color: var(--accent);
-        font-size: 13px;
+        color: var(--text-3);
+        font-size: 13.5px;
+        transition: color var(--t-fast);
       }
-      .header-store-link:hover,
+      .header-store-link:hover {
+        background: var(--surface-2);
+        color: var(--text-1);
+      }
+      .header-store-link:hover i {
+        color: var(--accent);
+      }
       .header-store-link.active {
         background: var(--accent-light);
-        border-color: var(--accent);
+        border-color: transparent;
         color: var(--accent-dark);
       }
-      [data-theme="dark"] .header-store-link:hover,
+      .header-store-link.active i {
+        color: var(--accent);
+      }
+      [data-theme="dark"] .header-store-link:hover {
+        background: rgba(255, 255, 255, 0.06);
+        color: var(--text-1);
+      }
       [data-theme="dark"] .header-store-link.active {
         color: #4ade80;
       }
+      [data-theme="dark"] .header-store-link.active i {
+        color: #4ade80;
+      }
+
+      /* Notification Bell (36x36 circle matching header rhythm) */
+      .header-right .notification-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 36px;
+        height: 36px;
+        border-radius: var(--r-full);
+        background: transparent;
+        color: var(--text-2);
+        position: relative;
+        transition: background var(--t-fast), color var(--t-fast);
+        flex-shrink: 0;
+      }
+      .header-right .notification-btn i {
+        font-size: 16px;
+        position: relative;
+      }
+      .header-right .notification-btn:hover {
+        background: var(--surface-2);
+        color: var(--text-1);
+      }
+      [data-theme="dark"] .header-right .notification-btn:hover {
+        background: rgba(255, 255, 255, 0.06);
+      }
+      .header-right .notification-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--danger);
+        border: 2px solid var(--surface);
+        position: absolute;
+        top: -2px;
+        right: -2px;
+        pointer-events: none;
+      }
+
+      /* Account Chip (clean ghost pill, no heavy outer box) */
+      .header-right .account-profile {
+        height: 36px;
+        padding: 3px 10px 3px 4px;
+        border: 1px solid transparent;
+        border-radius: var(--r-full);
+        background: transparent;
+        box-shadow: none;
+        gap: 8px;
+        transition: background var(--t-fast), border-color var(--t-fast);
+      }
+      .header-right .account-profile:hover,
+      .header-right .account-wrapper.open .account-profile {
+        background: var(--surface-2);
+        border-color: var(--border-light);
+        box-shadow: none;
+      }
+      [data-theme="dark"] .header-right .account-profile:hover,
+      [data-theme="dark"] .header-right .account-wrapper.open .account-profile {
+        background: rgba(255, 255, 255, 0.06);
+        border-color: var(--border);
+      }
+      .header-right .profile-initial {
+        width: 28px;
+        height: 28px;
+      }
+      .header-right .profile-name {
+        font-size: 13px;
+        font-weight: 600;
+        max-width: 120px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
       @media (max-width: 640px) {
+        .header-right { gap: 4px; }
+        .header-actions-group { gap: 2px; }
+        .header-divider { display: none; }
         .header-store-link span { display: none; }
-        .header-store-link { padding: 8px 10px; }
+        .header-store-link { width: 36px; padding: 0; justify-content: center; }
+        .header-right .create-btn { width: 36px; padding: 0; justify-content: center; }
+        .header-right .account-profile { padding: 3px; gap: 0; }
+        .header-right .acc-chevron { display: none; }
+      }
+
+      /* ── Grouped, Decluttered Sidebar Navigation ─────────────────── */
+      .sidebar-group-label {
+        font-size: 10px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: var(--text-3);
+        padding: 10px 12px 4px;
+        margin: 0;
+        user-select: none;
+      }
+      .sidebar-divider {
+        height: 1px;
+        background: var(--border-light);
+        margin: 8px 10px;
+        border: none;
+      }
+      main aside a:not(.create-post):not(.sidebar-back-link):not(.sidebar-footer-link),
+      .sidebar-nav a:not(.sidebar-footer-link) {
+        padding: 8px 12px;
+        gap: 10px;
+      }
+      main aside a:not(.create-post):not(.sidebar-back-link):not(.sidebar-footer-link) i,
+      .sidebar-nav a:not(.sidebar-footer-link) i {
+        color: var(--text-3);
+      }
+      main aside a.current:not(.create-post):not(.sidebar-footer-link),
+      .sidebar-nav a.current:not(.sidebar-footer-link) {
+        color: var(--accent-dark);
+      }
+      main aside a.current:not(.create-post):not(.sidebar-footer-link) i,
+      .sidebar-nav a.current:not(.sidebar-footer-link) i {
+        color: var(--accent) !important;
+      }
+      [data-theme="dark"] main aside a.current:not(.create-post):not(.sidebar-footer-link),
+      [data-theme="dark"] .sidebar-nav a.current:not(.sidebar-footer-link) {
+        color: #4ade80;
+      }
+      [data-theme="dark"] main aside a.current:not(.create-post):not(.sidebar-footer-link) i,
+      [data-theme="dark"] .sidebar-nav a.current:not(.sidebar-footer-link) i {
+        color: #4ade80 !important;
+      }
+      .sidebar-more-toggle {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        width: 100%;
+        padding: 8px 12px;
+        border: none;
+        border-radius: var(--r-sm);
+        background: transparent;
+        color: var(--text-2);
+        font-size: 13px;
+        font-weight: 500;
+        font-family: inherit;
+        cursor: pointer;
+        transition: background var(--t-fast), color var(--t-fast);
+      }
+      .sidebar-more-toggle:hover {
+        background: var(--surface-2);
+        color: var(--text-1);
+      }
+      .sidebar-more-toggle-left {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+      }
+      .sidebar-more-toggle-left i {
+        width: 18px;
+        text-align: center;
+        font-size: 14px;
+        color: var(--text-3);
+        transition: color var(--t-fast);
+      }
+      .sidebar-more-toggle:hover .sidebar-more-toggle-left i,
+      .sidebar-more-toggle.is-open .sidebar-more-toggle-left i {
+        color: var(--accent);
+      }
+      .sidebar-more-chevron {
+        font-size: 11px;
+        color: var(--text-3);
+        transition: transform 0.2s ease;
+      }
+      .sidebar-more-toggle.is-open .sidebar-more-chevron {
+        transform: rotate(180deg);
+      }
+      .sidebar-more-panel {
+        display: none;
+        flex-direction: column;
+        gap: 2px;
+        padding: 2px 0 2px 10px;
+        margin-left: 10px;
+        border-left: 1.5px solid var(--border-light);
+      }
+      .sidebar-more-panel.is-open {
+        display: flex;
+      }
+      main aside .sidebar-more-panel a,
+      .sidebar-nav .sidebar-more-panel a {
+        font-size: 12.75px;
+        padding: 6.5px 10px;
+      }
+      main aside .sidebar-footer-links,
+      .mobile-sidebar .sidebar-footer-links {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 2px 6px;
+        margin-top: auto;
+        padding: 12px 10px 4px;
+        font-size: 11px;
+        color: var(--text-3);
+      }
+      main aside .sidebar-footer-links a.sidebar-footer-link,
+      .mobile-sidebar .sidebar-footer-links a.sidebar-footer-link {
+        display: inline;
+        padding: 0;
+        border-radius: 0;
+        background: transparent !important;
+        color: var(--text-3);
+        font-size: 11px;
+        font-weight: 500;
+        text-decoration: none;
+        line-height: 1.5;
+      }
+      main aside .sidebar-footer-links a.sidebar-footer-link:hover,
+      .mobile-sidebar .sidebar-footer-links a.sidebar-footer-link:hover {
+        color: var(--accent);
+        text-decoration: underline;
+      }
+      .sidebar-footer-sep {
+        opacity: 0.55;
+        user-select: none;
+      }
+      .acc-verify-pill {
+        margin-left: auto;
+        font-size: 10px;
+        font-weight: 700;
+        padding: 2px 7px;
+        border-radius: var(--r-full);
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        background: var(--surface-3);
+        color: var(--text-2);
+      }
+      .acc-verify-pill.is-verified {
+        background: var(--accent-light);
+        color: var(--accent-dark);
+      }
+      [data-theme="dark"] .acc-verify-pill.is-verified {
+        color: #4ade80;
       }
 
       /* Save-to-Folder Popover (beside clicked Save button) */
@@ -1341,6 +1648,70 @@
       .save-folder-opt.danger { color: var(--danger); }
       .save-folder-opt.danger:hover { background: var(--danger-light); color: var(--danger); }
       .save-folder-divider { height: 1px; background: var(--border-light); margin: 4px 0; }
+
+      /* Vicinity Points & Profile Flair Rings */
+      .flair-ring-emerald {
+        box-shadow: 0 0 0 2.5px var(--surface), 0 0 0 4.5px #10b981 !important;
+      }
+      .flair-ring-gold {
+        box-shadow: 0 0 0 2.5px var(--surface), 0 0 0 4.5px #f59e0b, 0 0 12px rgba(245, 158, 11, 0.35) !important;
+      }
+      .flair-ring-star {
+        box-shadow: 0 0 0 2.5px var(--surface), 0 0 0 4.5px #8b5cf6, 0 0 12px rgba(139, 92, 246, 0.35) !important;
+      }
+      .acc-points-card {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        margin: 8px 10px 6px;
+        padding: 10px 12px;
+        border-radius: 12px;
+        background: linear-gradient(135deg, rgba(16, 185, 129, 0.12), rgba(245, 158, 11, 0.08));
+        border: 1px solid rgba(16, 185, 129, 0.28);
+        text-decoration: none;
+        color: var(--text-1);
+        transition: transform 0.15s ease, border-color 0.15s ease;
+      }
+      .acc-points-card:hover {
+        transform: translateY(-1px);
+        border-color: var(--accent);
+      }
+      .acc-points-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      .acc-points-bal {
+        font-size: 14px;
+        font-weight: 800;
+        color: var(--accent-dark);
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+      }
+      [data-theme="dark"] .acc-points-bal { color: #4ade80; }
+      .acc-points-tier {
+        font-size: 10.5px;
+        font-weight: 700;
+        padding: 2px 8px;
+        border-radius: 999px;
+        background: var(--surface);
+        color: var(--text-2);
+        border: 1px solid var(--border);
+      }
+      .acc-points-sub {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: 11px;
+        font-weight: 600;
+        color: var(--text-2);
+      }
+      .acc-points-shop-cta {
+        color: var(--accent);
+        font-weight: 700;
+      }
     </style>
     <link
       rel="stylesheet"
@@ -1383,59 +1754,53 @@
           </div>
         </div>
         <div class="header-right">
-          <div class="create-wrapper">
-            <button
-              class="create-btn"
-              id="createToggle"
-              aria-label="Create"
-              aria-haspopup="true"
-              aria-expanded="false"
-            >
-              <i class="fa-solid fa-plus plus-icon"></i>
-              <span>Create</span>
-              <i class="fa-solid fa-chevron-down chevron"></i>
-            </button>
-            <div class="create-dropdown" id="createDropdown" role="menu">
-              <span class="create-section-label">Create</span>
-              <a href="/posts/create" class="create-item" role="menuitem">
-                <i class="fa-solid fa-pen"></i>
-                <span>Post</span>
-              </a>
-              <a href="/events/create" class="create-item" role="menuitem">
-                <i class="fa-solid fa-calendar-days"></i>
-                <span>Event</span>
-              </a>
-              <a href="/businesses/create" class="create-item" role="menuitem">
-                <i class="fa-solid fa-store"></i>
-                <span>Business</span>
-              </a>
-              <a href="/store/create" class="create-item" role="menuitem">
-                <i class="fa-solid fa-bag-shopping"></i>
-                <span>Store Listing</span>
-              </a>
-              <div class="create-divider"></div>
-              <a href="/community/create" class="create-item" role="menuitem">
-                <i class="fa-solid fa-people-roof"></i>
-                <span>Community</span>
-              </a>
+          <div class="header-actions-group">
+            <a href="/store" class="header-store-link<?= str_starts_with($currentUri, '/store') ? ' active' : '' ?>" aria-label="Store" title="Vicinity Store">
+              <i class="fa-solid fa-bag-shopping"></i>
+              <span>Store</span>
+            </a>
+            <div class="create-wrapper">
+              <button
+                class="create-btn"
+                id="createToggle"
+                aria-label="Create"
+                aria-haspopup="true"
+                aria-expanded="false"
+              >
+                <i class="fa-solid fa-plus plus-icon"></i>
+                <span>Create</span>
+                <i class="fa-solid fa-chevron-down chevron"></i>
+              </button>
+              <div class="create-dropdown" id="createDropdown" role="menu">
+                <span class="create-section-label">Create</span>
+                <a href="/posts/create" class="create-item" role="menuitem">
+                  <i class="fa-solid fa-pen"></i>
+                  <span>Post</span>
+                </a>
+                <a href="/events/create" class="create-item" role="menuitem">
+                  <i class="fa-solid fa-calendar-days"></i>
+                  <span>Event</span>
+                </a>
+                <a href="/businesses/create" class="create-item" role="menuitem">
+                  <i class="fa-solid fa-store"></i>
+                  <span>Business</span>
+                </a>
+                <a href="/store/create" class="create-item" role="menuitem">
+                  <i class="fa-solid fa-bag-shopping"></i>
+                  <span>Store Listing</span>
+                </a>
+                <div class="create-divider"></div>
+                <a href="/community/create" class="create-item" role="menuitem">
+                  <i class="fa-solid fa-people-roof"></i>
+                  <span>Community</span>
+                </a>
+              </div>
             </div>
+            <a href="/notifications" class="notification-btn" aria-label="Notifications" title="Notifications" style="text-decoration:none;">
+              <i class="fa-regular fa-bell"><span class="notification-dot" style="<?= $unreadNotifCount > 0 ? '' : 'display:none;' ?>"></span></i>
+            </a>
           </div>
-          <a href="/store" class="header-store-link<?= str_starts_with($currentUri, '/store') ? ' active' : '' ?>" aria-label="Store" title="Vicinity Store">
-            <i class="fa-solid fa-bag-shopping"></i>
-            <span>Store</span>
-          </a>
-          <button
-            class="messenger-btn"
-            id="messengerToggle"
-            aria-label="Messenger"
-            title="Messenger"
-          >
-            <i class="fa-solid fa-comment-dots"></i>
-            <span class="msg-badge"></span>
-          </button>
-          <a href="/notifications" class="notification-btn" aria-label="Notifications" style="text-decoration:none;">
-            <i class="fa-regular fa-bell"><span class="notification-dot" style="<?= $unreadNotifCount > 0 ? '' : 'display:none;' ?>"></span></i>
-          </a>
+          <span class="header-divider" aria-hidden="true"></span>
           <div class="account-wrapper">
             <button
               class="account-profile"
@@ -1444,7 +1809,7 @@
               aria-haspopup="true"
               aria-expanded="false"
             >
-              <p class="profile-initial" id="headerProfileAvatar">
+              <p class="profile-initial<?= e($layoutFlairClass) ?>" id="headerProfileAvatar">
                 <?php if (!empty($currentUser->avatar)): ?>
                   <img src="<?= e($currentUser->avatar) ?>" alt="<?= e($currentUser->name ?? 'Profile') ?>" />
                 <?php else: ?>
@@ -1456,7 +1821,7 @@
             </button>
             <div class="account-dropdown" id="accountDropdown" role="menu">
               <div class="acc-user">
-                <div class="acc-avatar" id="dropdownUserAvatar">
+                <div class="acc-avatar<?= e($layoutFlairClass) ?>" id="dropdownUserAvatar">
                   <?php if (!empty($currentUser->avatar)): ?>
                     <img src="<?= e($currentUser->avatar) ?>" alt="<?= e($currentUser->name ?? 'Profile') ?>" />
                   <?php else: ?>
@@ -1468,6 +1833,36 @@
                   <div class="acc-email" id="dropdownUserEmail"><?= e($currentUser->email ?? 'john.doe@example.com') ?></div>
                 </div>
               </div>
+              <?php if ($layoutPoints): ?>
+                <a href="/points" class="acc-points-card" role="menuitem">
+                  <div class="acc-points-top">
+                    <span class="acc-points-bal">
+                      <i class="fa-solid fa-coins" style="color:#f59e0b;"></i>
+                      <?= (int) ($layoutPoints['balance'] ?? 0) ?> pts
+                    </span>
+                    <span class="acc-points-tier">
+                      <i class="fa-solid <?= e($layoutPoints['tier']['icon'] ?? 'fa-seedling') ?>"></i>
+                      <?= e($layoutPoints['tier']['label'] ?? 'New Neighbor') ?>
+                    </span>
+                  </div>
+                  <div class="acc-points-sub">
+                    <span><?= (int) ($layoutPoints['weekly'] ?? 0) ?> pts this week</span>
+                    <span class="acc-points-shop-cta">Point Shop &rarr;</span>
+                  </div>
+                </a>
+                <?php if ($currentUser): ?>
+                  <a href="/people/<?= (int) $currentUser->id ?>" class="acc-item" role="menuitem">
+                    <i class="fa-regular fa-id-badge"></i>
+                    <span>My Profile</span>
+                  </a>
+                  <?php if (method_exists($currentUser, 'isStaff') && $currentUser->isStaff()): ?>
+                    <a href="/admin" class="acc-item" role="menuitem" style="color:var(--accent-dark);font-weight:700;">
+                      <i class="fa-solid fa-shield-halved" style="color:var(--accent);"></i>
+                      <span>Admin Dashboard</span>
+                    </a>
+                  <?php endif; ?>
+                <?php endif; ?>
+              <?php endif; ?>
               <a
                 href="/notifications"
                 class="acc-item notifications"
@@ -1476,6 +1871,14 @@
                 <i class="fa-solid fa-bell"></i>
                 <span>Notifications</span>
                 <span class="notif-count" style="<?= $unreadNotifCount > 0 ? '' : 'display:none;' ?>"><?= $unreadNotifCount ?></span>
+              </a>
+              <a href="/verification" class="acc-item" role="menuitem">
+                <i class="fa-solid fa-circle-check"></i>
+                <span>Verification</span>
+                <?php $accIsVerified = !empty($currentUser->is_verified); ?>
+                <span class="acc-verify-pill<?= $accIsVerified ? ' is-verified' : '' ?>">
+                  <?= $accIsVerified ? 'Verified' : 'Verify' ?>
+                </span>
               </a>
               <a href="/settings" class="acc-item" role="menuitem">
                 <i class="fa-solid fa-gear"></i>
@@ -1498,13 +1901,13 @@
         </div>
       </div>
       <div class="header-bottom">
-        <form action="/businesses" method="GET" class="header-search" id="headerSearchForm" autocomplete="off">
+        <form action="/search" method="GET" class="header-search" id="headerSearchForm" autocomplete="off">
           <i class="fa-solid fa-magnifying-glass"></i>
           <input
             type="text"
             id="headerSearchInput"
             name="q"
-            placeholder="Search posts, businesses, events, communities..."
+            placeholder="Search posts, people, store, businesses, events, news..."
             value="<?= e(request('q', '')) ?>"
             aria-label="Global search"
             aria-autocomplete="list"
@@ -1524,6 +1927,16 @@
       <?php if ($this->yield('sidebar')): ?>
         <?= $this->yield('sidebar') ?>
       <?php else: ?>
+      <?php
+        $moreRoutes = ['/admin', '/points', '/verification', '/about', '/help', '/contact', '/report-bug', '/guidelines', '/terms', '/privacy'];
+        $moreIsActive = false;
+        foreach ($moreRoutes as $mr) {
+            if (str_starts_with($currentUri, $mr)) {
+                $moreIsActive = true;
+                break;
+            }
+        }
+      ?>
       <aside>
         <div class="LGA">
           <div class="LGA-icon">
@@ -1534,14 +1947,10 @@
             <p class="LGA-name js-sidebar-community-label"><?= e($currentUser ? $currentUser->communityLabel() : 'No community set') ?></p>
           </div>
         </div>
+
+        <p class="sidebar-group-label">Neighborhood</p>
         <a href="/home" class="<?= $currentUri === '/home' ? 'current' : '' ?>">
           <i class="fa-solid fa-home"></i>Home
-        </a>
-        <a href="/businesses" class="<?= str_starts_with($currentUri, '/businesses') ? 'current' : '' ?>">
-          <i class="fa-solid fa-store"></i>Business
-        </a>
-        <a href="/news" class="<?= str_starts_with($currentUri, '/news') || str_starts_with($currentUri, '/pulse') ? 'current' : '' ?>">
-          <i class="fa-solid fa-newspaper"></i>News
         </a>
         <a href="/community" class="<?= str_starts_with($currentUri, '/community') ? 'current' : '' ?>">
           <i class="fa-solid fa-people-roof"></i>Communities
@@ -1553,25 +1962,68 @@
         <a href="/events" class="<?= str_starts_with($currentUri, '/events') ? 'current' : '' ?>">
           <i class="fa-solid fa-calendar-days"></i>Events
         </a>
+        <a href="/news" class="<?= str_starts_with($currentUri, '/news') || str_starts_with($currentUri, '/pulse') ? 'current' : '' ?>">
+          <i class="fa-solid fa-newspaper"></i>News
+        </a>
+
+        <hr class="sidebar-divider" />
+        <p class="sidebar-group-label">Explore</p>
+        <a href="/businesses" class="<?= str_starts_with($currentUri, '/businesses') ? 'current' : '' ?>">
+          <i class="fa-solid fa-store"></i>Business
+        </a>
         <a href="/saved" class="<?= $currentUri === '/saved' ? 'current' : '' ?>">
           <i class="fa-solid fa-bookmark"></i>Saved
         </a>
-        <a href="/verification" class="<?= str_starts_with($currentUri, '/verification') ? 'current' : '' ?>">
-          <i class="fa-solid fa-circle-check"></i>Verification
-        </a>
-        <a href="/settings" class="<?= $currentUri === '/settings' ? 'current' : '' ?>">
-          <i class="fa-solid fa-gear"></i>Settings
-        </a>
-        <a href="/notifications" class="<?= $currentUri === '/notifications' ? 'current' : '' ?>">
-          <i class="fa-solid fa-bell"></i>Notifications
-          <span class="notif-count" style="<?= $unreadNotifCount > 0 ? '' : 'display:none;' ?>"><?= $unreadNotifCount ?></span>
-        </a>
-        <a href="/about" class="<?= $currentUri === '/about' ? 'current' : '' ?>">
-          <i class="fa-solid fa-info-circle"></i>About Vicinity
-        </a>
+
+        <button type="button"
+                class="sidebar-more-toggle js-sidebar-more-toggle<?= $moreIsActive ? ' is-open' : '' ?>"
+                aria-expanded="<?= $moreIsActive ? 'true' : 'false' ?>"
+                aria-controls="desktopSidebarMore">
+          <span class="sidebar-more-toggle-left">
+            <i class="fa-solid fa-ellipsis"></i>
+            <span>More</span>
+          </span>
+          <i class="fa-solid fa-chevron-down sidebar-more-chevron"></i>
+        </button>
+        <div class="sidebar-more-panel<?= $moreIsActive ? ' is-open' : '' ?>" id="desktopSidebarMore">
+          <?php if ($currentUser && method_exists($currentUser, 'isStaff') && $currentUser->isStaff()): ?>
+            <a href="/admin" class="<?= str_starts_with($currentUri, '/admin') ? 'current' : '' ?>">
+              <i class="fa-solid fa-shield-halved"></i>Admin Dashboard
+            </a>
+          <?php endif; ?>
+          <a href="/points" class="<?= str_starts_with($currentUri, '/points') ? 'current' : '' ?>">
+            <i class="fa-solid fa-coins"></i>Point Shop
+          </a>
+          <a href="/verification" class="<?= str_starts_with($currentUri, '/verification') ? 'current' : '' ?>">
+            <i class="fa-solid fa-circle-check"></i>Verification
+          </a>
+          <a href="/about" class="<?= $currentUri === '/about' ? 'current' : '' ?>">
+            <i class="fa-solid fa-info-circle"></i>About Vicinity
+          </a>
+          <a href="/help" class="<?= str_starts_with($currentUri, '/help') ? 'current' : '' ?>">
+            <i class="fa-solid fa-circle-question"></i>Help Center
+          </a>
+          <a href="/contact" class="<?= str_starts_with($currentUri, '/contact') ? 'current' : '' ?>">
+            <i class="fa-solid fa-envelope"></i>Contact
+          </a>
+          <a href="/report-bug" class="<?= str_starts_with($currentUri, '/report-bug') ? 'current' : '' ?>">
+            <i class="fa-solid fa-bug"></i>Report a Bug
+          </a>
+        </div>
+
         <a href="/posts/create" class="create-post">
           <i class="fa-solid fa-leaf"></i>Create Post
         </a>
+
+        <div class="sidebar-footer-links" aria-label="Secondary links">
+          <a href="/about" class="sidebar-footer-link">About</a>
+          <span class="sidebar-footer-sep">&middot;</span>
+          <a href="/help" class="sidebar-footer-link">Help</a>
+          <span class="sidebar-footer-sep">&middot;</span>
+          <a href="/privacy" class="sidebar-footer-link">Privacy</a>
+          <span class="sidebar-footer-sep">&middot;</span>
+          <a href="/terms" class="sidebar-footer-link">Terms</a>
+        </div>
       </aside>
       <?php endif; ?>
 
@@ -1634,14 +2086,19 @@
         </div>
 
         <div class="sidebar-nav">
+          <?php
+            $mobMoreRoutes = ['/admin', '/points', '/verification', '/about', '/help', '/contact', '/report-bug', '/guidelines', '/terms', '/privacy'];
+            $mobMoreActive = false;
+            foreach ($mobMoreRoutes as $mr) {
+                if (str_starts_with($currentUri, $mr)) {
+                    $mobMoreActive = true;
+                    break;
+                }
+            }
+          ?>
+          <p class="sidebar-group-label">Neighborhood</p>
           <a href="/home" class="<?= $currentUri === '/home' ? 'current' : '' ?>">
             <i class="fa-solid fa-home"></i>Home
-          </a>
-          <a href="/businesses" class="<?= str_starts_with($currentUri, '/businesses') ? 'current' : '' ?>">
-            <i class="fa-solid fa-store"></i>Business
-          </a>
-          <a href="/news" class="<?= str_starts_with($currentUri, '/news') || str_starts_with($currentUri, '/pulse') ? 'current' : '' ?>">
-            <i class="fa-solid fa-newspaper"></i>News
           </a>
           <a href="/community" class="<?= str_starts_with($currentUri, '/community') ? 'current' : '' ?>">
             <i class="fa-solid fa-people-roof"></i>Communities
@@ -1653,22 +2110,64 @@
           <a href="/events" class="<?= str_starts_with($currentUri, '/events') ? 'current' : '' ?>">
             <i class="fa-solid fa-calendar-days"></i>Events
           </a>
+          <a href="/news" class="<?= str_starts_with($currentUri, '/news') || str_starts_with($currentUri, '/pulse') ? 'current' : '' ?>">
+            <i class="fa-solid fa-newspaper"></i>News
+          </a>
+
+          <hr class="sidebar-divider" />
+          <p class="sidebar-group-label">Explore</p>
+          <a href="/businesses" class="<?= str_starts_with($currentUri, '/businesses') ? 'current' : '' ?>">
+            <i class="fa-solid fa-store"></i>Business
+          </a>
           <a href="/saved" class="<?= $currentUri === '/saved' ? 'current' : '' ?>">
             <i class="fa-solid fa-bookmark"></i>Saved
           </a>
-          <a href="/verification" class="<?= str_starts_with($currentUri, '/verification') ? 'current' : '' ?>">
-            <i class="fa-solid fa-circle-check"></i>Verification
-          </a>
-          <a href="/settings" class="<?= $currentUri === '/settings' ? 'current' : '' ?>">
-            <i class="fa-solid fa-gear"></i>Settings
-          </a>
-          <a href="/notifications" class="<?= $currentUri === '/notifications' ? 'current' : '' ?>">
-            <i class="fa-solid fa-bell"></i>Notifications
-            <span class="notif-count" style="<?= $unreadNotifCount > 0 ? '' : 'display:none;' ?>"><?= $unreadNotifCount ?></span>
-          </a>
-          <a href="/about" class="<?= $currentUri === '/about' ? 'current' : '' ?>">
-            <i class="fa-solid fa-info-circle"></i>About Vicinity
-          </a>
+
+          <button type="button"
+                  class="sidebar-more-toggle js-sidebar-more-toggle<?= $mobMoreActive ? ' is-open' : '' ?>"
+                  aria-expanded="<?= $mobMoreActive ? 'true' : 'false' ?>"
+                  aria-controls="mobileSidebarMore">
+            <span class="sidebar-more-toggle-left">
+              <i class="fa-solid fa-ellipsis"></i>
+              <span>More</span>
+            </span>
+            <i class="fa-solid fa-chevron-down sidebar-more-chevron"></i>
+          </button>
+          <div class="sidebar-more-panel<?= $mobMoreActive ? ' is-open' : '' ?>" id="mobileSidebarMore">
+            <?php if ($currentUser && method_exists($currentUser, 'isStaff') && $currentUser->isStaff()): ?>
+              <a href="/admin" class="<?= str_starts_with($currentUri, '/admin') ? 'current' : '' ?>">
+                <i class="fa-solid fa-shield-halved"></i>Admin Dashboard
+              </a>
+            <?php endif; ?>
+            <a href="/points" class="<?= str_starts_with($currentUri, '/points') ? 'current' : '' ?>">
+              <i class="fa-solid fa-coins"></i>Point Shop
+            </a>
+            <a href="/verification" class="<?= str_starts_with($currentUri, '/verification') ? 'current' : '' ?>">
+              <i class="fa-solid fa-circle-check"></i>Verification
+            </a>
+            <a href="/about" class="<?= $currentUri === '/about' ? 'current' : '' ?>">
+              <i class="fa-solid fa-info-circle"></i>About Vicinity
+            </a>
+            <a href="/help" class="<?= str_starts_with($currentUri, '/help') ? 'current' : '' ?>">
+              <i class="fa-solid fa-circle-question"></i>Help Center
+            </a>
+            <a href="/contact" class="<?= str_starts_with($currentUri, '/contact') ? 'current' : '' ?>">
+              <i class="fa-solid fa-envelope"></i>Contact
+            </a>
+            <a href="/report-bug" class="<?= str_starts_with($currentUri, '/report-bug') ? 'current' : '' ?>">
+              <i class="fa-solid fa-bug"></i>Report a Bug
+            </a>
+          </div>
+        </div>
+
+        <div class="sidebar-footer-links" aria-label="Secondary links">
+          <a href="/about" class="sidebar-footer-link">About</a>
+          <span class="sidebar-footer-sep">&middot;</span>
+          <a href="/help" class="sidebar-footer-link">Help</a>
+          <span class="sidebar-footer-sep">&middot;</span>
+          <a href="/privacy" class="sidebar-footer-link">Privacy</a>
+          <span class="sidebar-footer-sep">&middot;</span>
+          <a href="/terms" class="sidebar-footer-link">Terms</a>
         </div>
       </div>
 
@@ -1861,8 +2360,6 @@
       (function () {
         var authUserId    = <?= auth()->check() ? (int) auth()->id() : 0 ?>;
         var csrfToken     = "<?= csrf_token() ?>";
-        var toggleBtn     = document.getElementById("messengerToggle");
-        var msgBadge      = toggleBtn ? toggleBtn.querySelector(".msg-badge") : null;
         var dockEl        = document.getElementById("msgDock");
         var dockToggle    = document.getElementById("msgDockToggle");
         var dockCounter   = document.getElementById("msgDockCounter");
@@ -1932,17 +2429,6 @@
 
         function syncMsgBadge(totalUnread) {
           var unread = Math.max(0, parseInt(totalUnread, 10) || 0);
-          if (msgBadge) {
-            if (unread > 0) {
-              msgBadge.textContent = unread > 99 ? "99+" : String(unread);
-              msgBadge.classList.add("has-unread");
-              msgBadge.style.display = "";
-            } else {
-              msgBadge.textContent = "";
-              msgBadge.classList.remove("has-unread");
-              msgBadge.style.display = "none";
-            }
-          }
           if (dockCounter) {
             if (unread > 0) {
               dockCounter.textContent = unread > 99 ? "99+" : String(unread);
@@ -2426,9 +2912,6 @@
           closeChatPopup();
         });
 
-        toggleBtn?.addEventListener("click", function () {
-          toggleDock();
-        });
         sendBtn?.addEventListener("click", sendMessage);
         inputEl?.addEventListener("keydown", function (e) { if (e.key === "Enter") sendMessage(); });
 
@@ -2476,9 +2959,12 @@
         var lastQuery     = "";
 
         var sections = [
-          { key: "posts",       label: "Posts",       icon: "fa-solid fa-newspaper" },
+          { key: "people",      label: "People",      icon: "fa-solid fa-user-group" },
+          { key: "store",       label: "Store",       icon: "fa-solid fa-bag-shopping" },
+          { key: "posts",       label: "Posts",       icon: "fa-solid fa-message" },
           { key: "businesses",  label: "Businesses",  icon: "fa-solid fa-store" },
           { key: "events",      label: "Events",      icon: "fa-solid fa-calendar-days" },
+          { key: "news",        label: "News",        icon: "fa-solid fa-newspaper" },
           { key: "communities", label: "Communities", icon: "fa-solid fa-people-roof" }
         ];
 
@@ -2552,8 +3038,12 @@
           });
 
           if (total === 0) {
-            dropdown.innerHTML = '<div class="search-suggest-state">No posts, businesses, events, or communities found for "<strong>' + escHtml(query) + '</strong>"</div>';
+            dropdown.innerHTML = '<div class="search-suggest-state">No results found for "<strong>' + escHtml(query) + '</strong>"</div>';
           } else {
+            html += '<a class="search-suggest-all-link" href="/search?q=' + encodeURIComponent(query) + '">' +
+              '<span>See all results for &ldquo;' + escHtml(query) + '&rdquo;</span>' +
+              '<i class="fa-solid fa-arrow-right"></i>' +
+            '</a>';
             dropdown.innerHTML = html;
           }
 
@@ -2883,6 +3373,21 @@
         if (sidebarClose) sidebarClose.addEventListener("click", closeSidebar);
         if (sidebarOverlay) sidebarOverlay.addEventListener("click", closeSidebar);
         document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeSidebar(); });
+      })();
+
+      // Collapsible sidebar "More" section (desktop & mobile)
+      (function () {
+        document.querySelectorAll(".js-sidebar-more-toggle").forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            var targetId = btn.getAttribute("aria-controls");
+            var panel = targetId ? document.getElementById(targetId) : null;
+            if (!panel) return;
+            var willOpen = !panel.classList.contains("is-open");
+            panel.classList.toggle("is-open", willOpen);
+            btn.classList.toggle("is-open", willOpen);
+            btn.setAttribute("aria-expanded", willOpen ? "true" : "false");
+          });
+        });
       })();
 
       // Global Real-Time Notifications Poller & Bottom-Right Slide-In Card

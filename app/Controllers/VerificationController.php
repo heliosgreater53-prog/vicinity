@@ -19,22 +19,38 @@ class VerificationController extends Controller
             return $this->redirect('/login');
         }
 
-        $userId = (int) auth()->id();
-        $pdo = Database::getInstance()->getPdo();
+        $userId      = (int) auth()->id();
+        $currentUser = auth()->user();
+        $isStaff     = $currentUser && $currentUser->isStaff();
+        $pdo         = Database::getInstance()->getPdo();
 
         $myBizStmt = $pdo->prepare("SELECT id, name, category, is_verified, verified_at FROM businesses WHERE user_id = :uid ORDER BY id DESC");
         $myBizStmt->execute([':uid' => $userId]);
         $myBusinesses = $myBizStmt->fetchAll(\PDO::FETCH_ASSOC);
 
-        $reqStmt = $pdo->query(
-            "SELECT vr.*, u.name AS requester_name, u.email AS requester_email, u.is_verified AS user_is_verified,
-                    b.name AS business_name, b.is_verified AS business_is_verified
-               FROM verification_requests vr
-               JOIN users u ON u.id = vr.user_id
-               LEFT JOIN businesses b ON vr.entity_type = 'business' AND b.id = vr.entity_id
-              ORDER BY FIELD(vr.status, 'pending', 'approved', 'rejected'), vr.created_at DESC"
-        );
-        $allRequests = $reqStmt->fetchAll(\PDO::FETCH_ASSOC);
+        if ($isStaff) {
+            $reqStmt = $pdo->query(
+                "SELECT vr.*, u.name AS requester_name, u.email AS requester_email, u.is_verified AS user_is_verified,
+                        b.name AS business_name, b.is_verified AS business_is_verified
+                   FROM verification_requests vr
+                   JOIN users u ON u.id = vr.user_id
+                   LEFT JOIN businesses b ON vr.entity_type = 'business' AND b.id = vr.entity_id
+                  ORDER BY FIELD(vr.status, 'pending', 'approved', 'rejected'), vr.is_priority DESC, vr.created_at DESC"
+            );
+            $allRequests = $reqStmt->fetchAll(\PDO::FETCH_ASSOC);
+        } else {
+            $reqStmt = $pdo->prepare(
+                "SELECT vr.*, u.name AS requester_name, u.email AS requester_email, u.is_verified AS user_is_verified,
+                        b.name AS business_name, b.is_verified AS business_is_verified
+                   FROM verification_requests vr
+                   JOIN users u ON u.id = vr.user_id
+                   LEFT JOIN businesses b ON vr.entity_type = 'business' AND b.id = vr.entity_id
+                  WHERE vr.user_id = :uid
+                  ORDER BY FIELD(vr.status, 'pending', 'approved', 'rejected'), vr.is_priority DESC, vr.created_at DESC"
+            );
+            $reqStmt->execute([':uid' => $userId]);
+            $allRequests = $reqStmt->fetchAll(\PDO::FETCH_ASSOC);
+        }
 
         $meStmt = $pdo->prepare("SELECT id, name, is_verified, verified_at FROM users WHERE id = :uid LIMIT 1");
         $meStmt->execute([':uid' => $userId]);
@@ -45,6 +61,7 @@ class VerificationController extends Controller
             'myBusinesses' => $myBusinesses,
             'allRequests'  => $allRequests,
             'me'           => $me,
+            'isStaff'      => $isStaff,
         ]);
     }
 
@@ -116,6 +133,11 @@ class VerificationController extends Controller
     {
         if (!auth()->check()) {
             return $this->json(['error' => 'Unauthorized'], 401);
+        }
+
+        $reviewer = auth()->user();
+        if (!$reviewer || !$reviewer->isStaff()) {
+            return $this->json(['error' => 'Only administrators or moderators can approve verification requests.'], 403);
         }
 
         $reqId    = (int) $id;

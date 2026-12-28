@@ -60,6 +60,22 @@
     display: none;
   }
 
+  .post-boosted-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 9px;
+    border-radius: var(--r-full);
+    background: rgba(245, 158, 11, 0.14);
+    color: #b45309;
+    border: 1px solid rgba(245, 158, 11, 0.32);
+    font-size: 11px;
+    font-weight: 700;
+  }
+  [data-theme="dark"] .post-boosted-badge {
+    color: #fbbf24;
+  }
+
   /* Like / Dislike active states */
   .post-action-btn.is-active-like {
     background: var(--accent-light);
@@ -666,9 +682,238 @@
   .feed-toast.error {
     background: hsl(0, 72%, 45%);
   }
+
+  .post-edited-tag {
+    font-size: 11px;
+    color: var(--text-3);
+    font-weight: 500;
+    margin-left: 4px;
+  }
+
+  /* Weekly Top Neighbors Leaderboard & Live Right Sidebar */
+  .home-feed-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 332px;
+    gap: 22px;
+    max-width: 1120px;
+    margin: 0 auto;
+    align-items: start;
+  }
+  .home-feed-layout > .feed-content {
+    max-width: 100%;
+    width: 100%;
+    margin: 0;
+  }
+  .feed-right-sidebar {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    position: sticky;
+    top: calc(var(--header-h, 72px) + 16px);
+  }
+  @media (max-width: 1060px) {
+    .home-feed-layout {
+      grid-template-columns: 1fr;
+      max-width: 720px;
+    }
+    .feed-right-sidebar {
+      position: static;
+    }
+  }
+  .rs-card {
+    background: var(--surface);
+    border: 1px solid var(--border-light);
+    border-radius: var(--r-xl, 16px);
+    padding: 15px 16px;
+    box-shadow: var(--shadow-xs);
+  }
+  .rs-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .rs-title {
+    margin: 0;
+    font-size: 13.5px;
+    font-weight: 800;
+    color: var(--text-1);
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+  .rs-link {
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--accent);
+    text-decoration: none;
+    white-space: nowrap;
+  }
+  .rs-link:hover { text-decoration: underline; }
+  .rs-refresh-btn {
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--text-2);
+    border-radius: 999px;
+    padding: 3px 9px;
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+    font-family: inherit;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .rs-refresh-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .rs-pulse-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #22c55e;
+    display: inline-block;
+    box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.7);
+    animation: rsPulse 1.8s infinite;
+  }
+  @keyframes rsPulse {
+    0%   { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.7); }
+    70%  { box-shadow: 0 0 0 7px rgba(34, 197, 94, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0); }
+  }
+  .rs-online-strip {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    flex-wrap: wrap;
+  }
+  .rs-online-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 9px 4px 4px;
+    border-radius: 999px;
+    background: var(--surface-2);
+    border: 1px solid var(--border-light);
+    text-decoration: none;
+    color: var(--text-1);
+    font-size: 12px;
+    font-weight: 600;
+    transition: border-color var(--t-fast);
+  }
+  .rs-online-chip:hover { border-color: var(--accent); }
+  .rs-mini-av {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, var(--accent), var(--accent-dark));
+    color: #fff;
+    font-size: 10px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    flex-shrink: 0;
+  }
+  .rs-mini-av img { width: 100%; height: 100%; object-fit: cover; }
+
+  .rs-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .rs-row-link {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 10px;
+    border-radius: var(--r-lg);
+    background: var(--surface-2);
+    border: 1px solid var(--border-light);
+    text-decoration: none;
+    color: inherit;
+    min-width: 0;
+    transition: border-color var(--t-fast), transform var(--t-fast);
+  }
+  .rs-row-link:hover {
+    border-color: var(--accent);
+    transform: translateY(-1px);
+  }
+  .top-neighbor-rank {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    font-size: 11px;
+    font-weight: 800;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    background: var(--surface-3);
+    color: var(--text-2);
+  }
+  .top-neighbor-rank.r1 { background: #f59e0b; color: #fff; }
+  .top-neighbor-rank.r2 { background: #94a3b8; color: #fff; }
+  .top-neighbor-rank.r3 { background: #c2783a; color: #fff; }
+  .top-neighbor-av {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, var(--accent), var(--accent-dark));
+    color: #fff;
+    font-size: 11px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    flex-shrink: 0;
+  }
+  .top-neighbor-av img { width: 100%; height: 100%; object-fit: cover; }
+
+  .rs-ga-item {
+    display: block;
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: linear-gradient(135deg, hsla(140, 56%, 24%, 0.08), hsla(140, 62%, 37%, 0.14));
+    border: 1px solid hsla(140, 62%, 39%, 0.28);
+    text-decoration: none;
+    color: inherit;
+    transition: border-color var(--t-fast), transform var(--t-fast);
+  }
+  .rs-ga-item:hover { border-color: var(--accent); transform: translateY(-1px); }
+  .rs-breaking-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: rgba(239, 68, 68, 0.14);
+    color: #dc2626;
+    font-size: 9.5px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  [data-theme="dark"] .rs-breaking-badge { color: #f87171; }
+  .rs-date-box {
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    background: var(--accent-light);
+    color: var(--accent-dark);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    line-height: 1.05;
+  }
+  [data-theme="dark"] .rs-date-box { color: #4ade80; }
 </style>
 <?php $this->endSection(); ?>
 
+<div class="home-feed-layout">
 <div class="feed-content">
   <div class="composer">
     <div class="composer-upper">
@@ -696,9 +941,15 @@
   </div>
   <div class="posts" id="mainFeedPosts">
             <?php if (!empty($posts)): ?>
+              <?php
+                $authUserId = (int) (auth()->id() ?? 0);
+                $postBoostCost = \App\Services\PointsService::perkCost('boost_post', 30);
+              ?>
               <?php foreach ($posts as $idx => $post): ?>
                 <?php
                 $pid             = (int) $post->id;
+                $isMine          = $authUserId > 0 && (int) $post->user_id === $authUserId;
+                $isEdited        = !empty($post->edited_at);
                 $isAnon          = ((int) ($post->is_anonymous ?? 0)) === 1;
                 $allowComments   = ((int) ($post->allow_comments ?? 1)) === 1;
                 $postAuthor      = $post->user();
@@ -713,6 +964,10 @@
                 $isPinned        = (bool) $meta['pinned'];
                 $isReported      = (bool) $meta['reported'];
                 $isSaved         = (bool) ($meta['saved'] ?? false);
+                $isBoosted       = !empty($post->boosted_until) && strtotime((string) $post->boosted_until) > time();
+                $authorFlairCls  = (!$isAnon && $postAuthor && !empty($postAuthor->profile_flair))
+                    ? ' flair-ring-' . preg_replace('/[^a-z0-9_-]/', '', (string) $postAuthor->profile_flair)
+                    : '';
                 ?>
                 <article class="post<?= $isPinned ? ' is-pinned' : '' ?>"
                   id="post-<?= $pid ?>"
@@ -726,7 +981,7 @@
                   <div class="post-header">
                     <div class="post-user-info">
                       <div class="post-profile">
-                        <p class="profile-initials"><?= e($authorInitials) ?></p>
+                        <p class="profile-initials<?= e($authorFlairCls) ?>"><?= e($authorInitials) ?></p>
                       </div>
                       <div class="post-info">
                         <p class="name">
@@ -746,10 +1001,16 @@
                             <?= e($authorCommunity) ?> &bull;
                           <?php endif; ?>
                           <?= date('M j, Y', strtotime($post->created_at)) ?>
+                          <span class="post-edited-tag"<?= $isEdited ? '' : ' hidden' ?>>&bull; edited</span>
                         </p>
                       </div>
                     </div>
                     <div class="post-header-right">
+                      <?php if ($isBoosted): ?>
+                        <span class="post-boosted-badge">
+                          <i class="fa-solid fa-bolt"></i> Boosted
+                        </span>
+                      <?php endif; ?>
                       <span class="post-pinned-badge" <?= $isPinned ? '' : ' hidden' ?>>
                         <i class="fa-solid fa-thumbtack"></i> Pinned
                       </span>
@@ -762,6 +1023,20 @@
                           <i class="fa-solid fa-ellipsis"></i>
                         </button>
                         <div class="post-menu-dropdown" role="menu">
+                          <?php if ($isMine): ?>
+                            <button type="button" role="menuitem" class="post-menu-item js-edit-post-btn">
+                              <i class="fa-solid fa-pen"></i>
+                              <span>Edit post</span>
+                            </button>
+                            <button type="button" role="menuitem" class="post-menu-item js-boost-post-btn" data-boosted="<?= $isBoosted ? '1' : '0' ?>" data-cost="<?= $postBoostCost ?>"<?= $isBoosted ? ' disabled style="opacity:0.65;"' : '' ?>>
+                              <i class="fa-solid fa-bolt" style="color:#f59e0b;"></i>
+                              <span><?= $isBoosted ? 'Boosted (24h active)' : "Boost post ({$postBoostCost} pts)" ?></span>
+                            </button>
+                            <button type="button" role="menuitem" class="post-menu-item danger js-delete-post-btn">
+                              <i class="fa-solid fa-trash"></i>
+                              <span>Delete post</span>
+                            </button>
+                          <?php endif; ?>
                           <button type="button" role="menuitem" class="post-menu-item js-pin-btn">
                             <i class="fa-solid fa-thumbtack"></i>
                             <span><?= $isPinned ? 'Unpin post' : 'Pin post' ?></span>
@@ -775,9 +1050,7 @@
                     </div>
                   </div>
                   <div class="post-content">
-                    <?php if (!empty($post->title)): ?>
-                      <h3 class="post-card-title"><?= e($post->title) ?></h3>
-                    <?php endif; ?>
+                    <h3 class="post-card-title"<?= !empty($post->title) ? '' : ' hidden' ?>><?= e($post->title ?? '') ?></h3>
                     <p class="post-text"><?= nl2br(e($post->content)) ?></p>
                     <?php if (!empty($post->media_url)): ?>
                       <div class="post-image">
@@ -902,6 +1175,222 @@
             <?php endif; ?>
           </div>
 </div>
+
+<!-- ── Lively Right Sidebar (Leaderboard, Live Activity, Giveaways, News, Events, Businesses) ── -->
+<div class="feed-right-sidebar" role="complementary" aria-label="Neighborhood Activity Sidebar">
+  <!-- 1. Active Neighbors Right Now -->
+  <section class="rs-card">
+    <div class="rs-head">
+      <h2 class="rs-title">
+        <span class="rs-pulse-dot" aria-hidden="true"></span>
+        Active Now
+        <span style="font-size:11.5px;font-weight:700;color:var(--accent);">(<?= (int) ($onlineCount ?? 0) ?>)</span>
+      </h2>
+      <a href="/people" class="rs-link">Directory</a>
+    </div>
+    <?php if (!empty($onlineNeighbors)): ?>
+      <div class="rs-online-strip">
+        <?php foreach ($onlineNeighbors as $on): ?>
+          <?php $onFlair = !empty($on['profile_flair']) ? ' flair-ring-' . preg_replace('/[^a-z0-9_-]/', '', (string) $on['profile_flair']) : ''; ?>
+          <a href="/people/<?= (int) $on['id'] ?>" class="rs-online-chip" title="View <?= e($on['name']) ?>'s profile">
+            <span class="rs-mini-av<?= e($onFlair) ?>">
+              <?php if (!empty($on['avatar'])): ?>
+                <img src="<?= e($on['avatar']) ?>" alt="<?= e($on['name']) ?>" />
+              <?php else: ?>
+                <?= e($on['initials']) ?>
+              <?php endif; ?>
+            </span>
+            <span><?= e(explode(' ', $on['name'])[0]) ?></span>
+            <?php if (!empty($on['is_verified'])): ?>
+              <i class="fa-solid fa-circle-check" style="color:#0ea5e9;font-size:10px;"></i>
+            <?php endif; ?>
+          </a>
+        <?php endforeach; ?>
+      </div>
+    <?php else: ?>
+      <p style="margin:0;font-size:12.5px;color:var(--text-3);">Neighbors active in the last 5 minutes appear here.</p>
+    <?php endif; ?>
+  </section>
+
+  <!-- 2. Weekly Top Neighbors Leaderboard -->
+  <section class="rs-card" aria-label="Top Neighbors This Week">
+    <div class="rs-head">
+      <h2 class="rs-title">
+        <i class="fa-solid fa-trophy" style="color:#f59e0b;"></i>
+        Top Neighbors
+      </h2>
+      <div style="display:flex;align-items:center;gap:6px;">
+        <a href="/points" class="rs-link" title="Earn &amp; spend Vicinity Points">Points</a>
+        <button type="button" class="rs-refresh-btn" id="refreshLeaderboardBtn" title="Refresh weekly standings">
+          <i class="fa-solid fa-rotate"></i> 7d
+        </button>
+      </div>
+    </div>
+    <div class="rs-list" id="homeLeaderboardList">
+      <?php if (!empty($topNeighbors)): ?>
+        <?php foreach ($topNeighbors as $tn): ?>
+          <?php $tnFlair = !empty($tn['profile_flair']) ? ' flair-ring-' . preg_replace('/[^a-z0-9_-]/', '', (string) $tn['profile_flair']) : ''; ?>
+          <a href="/people/<?= (int) $tn['id'] ?>" class="rs-row-link" title="<?= e($tn['summary'] ?: $tn['community_label']) ?>">
+            <span class="top-neighbor-rank r<?= (int) $tn['rank'] ?>"><?= (int) $tn['rank'] ?></span>
+            <span class="top-neighbor-av<?= e($tnFlair) ?>">
+              <?php if (!empty($tn['avatar'])): ?>
+                <img src="<?= e($tn['avatar']) ?>" alt="<?= e($tn['name']) ?>" />
+              <?php else: ?>
+                <?= e($tn['initials']) ?>
+              <?php endif; ?>
+            </span>
+            <div style="min-width:0;flex:1;">
+              <div style="font-size:12.5px;font-weight:700;color:var(--text-1);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:4px;">
+                <span><?= e($tn['name']) ?></span>
+                <?php if (!empty($tn['is_verified'])): ?>
+                  <i class="fa-solid fa-circle-check" style="color:#0ea5e9;font-size:10px;"></i>
+                <?php endif; ?>
+              </div>
+              <div style="font-size:11px;color:var(--text-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                <strong style="color:var(--accent);"><?= (int) $tn['score'] ?> pts</strong><?= !empty($tn['summary']) ? ' · ' . e($tn['summary']) : '' ?>
+              </div>
+            </div>
+          </a>
+        <?php endforeach; ?>
+      <?php else: ?>
+        <p style="margin:0;font-size:12.5px;color:var(--text-3);">Post, review, host giveaways or events to climb this week's board!</p>
+      <?php endif; ?>
+    </div>
+  </section>
+
+  <!-- 3. Live Giveaways -->
+  <?php if (!empty($liveGiveaways)): ?>
+  <section class="rs-card">
+    <div class="rs-head">
+      <h2 class="rs-title">
+        <i class="fa-solid fa-gift" style="color:var(--accent);"></i>
+        Live Giveaways
+      </h2>
+      <a href="/store?tab=giveaways" class="rs-link">See all</a>
+    </div>
+    <div class="rs-list">
+      <?php foreach ($liveGiveaways as $ga): ?>
+        <a href="/store?tab=giveaways&amp;ga=<?= (int) $ga['id'] ?>" class="rs-ga-item">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:4px;">
+            <span style="font-size:11px;font-weight:800;color:var(--accent);text-transform:uppercase;display:inline-flex;align-items:center;gap:5px;">
+              <span class="rs-pulse-dot" style="width:6px;height:6px;"></span> Live
+            </span>
+            <span style="font-size:11px;font-weight:700;color:var(--text-2);">
+              <i class="fa-solid fa-users"></i> <?= (int) $ga['entries_count'] ?> joined
+            </span>
+          </div>
+          <div style="font-size:13px;font-weight:800;color:var(--text-1);margin-bottom:2px;"><?= e($ga['prize_name']) ?></div>
+          <div style="font-size:11.5px;color:var(--text-3);display:flex;align-items:center;justify-content:space-between;gap:6px;">
+            <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">By <?= e($ga['host_name']) ?></span>
+            <?php if (!empty($ga['ends_at_ms'])): ?>
+              <span class="js-rs-countdown" data-ends-ms="<?= (int) $ga['ends_at_ms'] ?>" style="font-weight:700;color:var(--accent);white-space:nowrap;"></span>
+            <?php endif; ?>
+          </div>
+        </a>
+      <?php endforeach; ?>
+    </div>
+  </section>
+  <?php endif; ?>
+
+  <!-- 4. Local News & Headlines -->
+  <?php if (!empty($latestNews)): ?>
+  <section class="rs-card">
+    <div class="rs-head">
+      <h2 class="rs-title">
+        <i class="fa-solid fa-newspaper" style="color:var(--accent);"></i>
+        Local News
+      </h2>
+      <a href="/news" class="rs-link">Read all</a>
+    </div>
+    <div class="rs-list">
+      <?php foreach ($latestNews as $nw): ?>
+        <a href="/news" class="rs-row-link" style="align-items:flex-start;">
+          <div style="min-width:0;flex:1;">
+            <div style="display:flex;align-items:center;gap:6px;margin-bottom:3px;flex-wrap:wrap;">
+              <?php if (!empty($nw['is_breaking'])): ?>
+                <span class="rs-breaking-badge"><i class="fa-solid fa-bolt"></i> Breaking</span>
+              <?php endif; ?>
+              <span style="font-size:11px;color:var(--text-3);font-weight:600;"><?= e($nw['time_ago']) ?></span>
+            </div>
+            <div style="font-size:12.5px;font-weight:700;color:var(--text-1);line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;">
+              <?= e($nw['headline']) ?>
+            </div>
+          </div>
+        </a>
+      <?php endforeach; ?>
+    </div>
+  </section>
+  <?php endif; ?>
+
+  <!-- 5. Upcoming Events -->
+  <?php if (!empty($events)): ?>
+  <section class="rs-card">
+    <div class="rs-head">
+      <h2 class="rs-title">
+        <i class="fa-solid fa-calendar-days" style="color:var(--accent);"></i>
+        Upcoming Events
+      </h2>
+      <a href="/events" class="rs-link">Calendar</a>
+    </div>
+    <div class="rs-list">
+      <?php foreach ($events as $ev): ?>
+        <?php $evTs = !empty($ev->event_date) ? strtotime((string) $ev->event_date) : time(); ?>
+        <a href="/events?event=<?= (int) $ev->id ?>" class="rs-row-link">
+          <div class="rs-date-box">
+            <span style="font-size:13px;font-weight:800;"><?= date('d', $evTs) ?></span>
+            <span style="font-size:9.5px;font-weight:700;text-transform:uppercase;"><?= date('M', $evTs) ?></span>
+          </div>
+          <div style="min-width:0;flex:1;">
+            <div style="font-size:12.5px;font-weight:700;color:var(--text-1);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"><?= e($ev->title) ?></div>
+            <div style="font-size:11px;color:var(--text-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+              <?= e($ev->formattedTime()) ?> &bull; <?= (int) ($ev->attendees_count ?? 0) ?> going
+            </div>
+          </div>
+        </a>
+      <?php endforeach; ?>
+    </div>
+  </section>
+  <?php endif; ?>
+
+  <!-- 6. Featured Local Businesses -->
+  <?php if (!empty($businesses)): ?>
+  <section class="rs-card">
+    <div class="rs-head">
+      <h2 class="rs-title">
+        <i class="fa-solid fa-store" style="color:var(--accent);"></i>
+        Local Businesses
+      </h2>
+      <a href="/businesses" class="rs-link">Directory</a>
+    </div>
+    <div class="rs-list">
+      <?php foreach (array_slice($businesses, 0, 3) as $bz): ?>
+        <a href="/businesses/<?= (int) $bz->id ?>" class="rs-row-link">
+          <div class="rs-mini-av" style="width:34px;height:34px;border-radius:10px;">
+            <?php $bzImg = $bz->logo ?: $bz->cover_image ?: $bz->image; ?>
+            <?php if (!empty($bzImg)): ?>
+              <img src="<?= e($bzImg) ?>" alt="<?= e($bz->name) ?>" />
+            <?php else: ?>
+              <i class="fa-solid fa-shop" style="font-size:13px;"></i>
+            <?php endif; ?>
+          </div>
+          <div style="min-width:0;flex:1;">
+            <div style="font-size:12.5px;font-weight:700;color:var(--text-1);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:4px;">
+              <span><?= e($bz->name) ?></span>
+              <?php if (method_exists($bz, 'isVerified') && $bz->isVerified()): ?>
+                <i class="fa-solid fa-circle-check" style="color:#0ea5e9;font-size:10px;"></i>
+              <?php endif; ?>
+            </div>
+            <div style="font-size:11px;color:var(--text-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+              <i class="fa-solid fa-star" style="color:#f59e0b;"></i> <?= number_format((float) ($bz->rating ?? 5.0), 1) ?> &bull; <?= e($bz->category) ?>
+            </div>
+          </div>
+        </a>
+      <?php endforeach; ?>
+    </div>
+  </section>
+  <?php endif; ?>
+</div>
+</div>
 <!-- Responsive Comments Drawer / Mobile Sheet -->
 <div class="comments-overlay" id="commentsDrawerOverlay" role="dialog" aria-modal="true" aria-labelledby="commentsDrawerTitle" hidden>
   <aside class="comments-drawer" id="commentsDrawer">
@@ -998,6 +1487,34 @@
   </div>
 </div>
 
+<!-- Edit Post Modal -->
+<div class="feed-modal-backdrop" id="editPostModalOverlay" role="dialog" aria-modal="true" aria-labelledby="editPostModalTitle" hidden>
+  <div class="feed-modal">
+    <div class="feed-modal-header">
+      <h3 id="editPostModalTitle">Edit Post</h3>
+      <button type="button" class="comments-close-btn" id="closeEditPostModalBtn" aria-label="Close edit dialog">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+    </div>
+    <form class="feed-modal-body" id="editPostForm" style="display:flex;flex-direction:column;gap:10px;">
+      <div>
+        <label for="editPostTitleInput" style="display:block;font-size:12px;font-weight:700;color:var(--text-2);margin-bottom:4px;">Title (optional)</label>
+        <input type="text" id="editPostTitleInput" class="share-link-input" style="width:100%;" maxlength="160" placeholder="Optional headline..." />
+      </div>
+      <div>
+        <label for="editPostContentInput" style="display:block;font-size:12px;font-weight:700;color:var(--text-2);margin-bottom:4px;">Content *</label>
+        <textarea id="editPostContentInput" class="report-details-input" style="min-height:110px;" maxlength="5000" required></textarea>
+      </div>
+      <div class="report-actions">
+        <button type="button" class="comments-close-btn" id="cancelEditPostBtn">Cancel</button>
+        <button type="submit" class="comments-submit-btn" id="saveEditPostBtn">
+          <i class="fa-solid fa-check"></i> Save Changes
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+
 <!-- Toast Feedback Container -->
 <div class="feed-toast-container" id="feedToastContainer" aria-live="polite"></div>
 
@@ -1034,10 +1551,20 @@
     const reportDetails = document.getElementById("reportDetailsInput");
     const submitReportBtn = document.getElementById("submitReportBtn");
 
+    // Edit post modal refs
+    const editPostOverlay = document.getElementById("editPostModalOverlay");
+    const closeEditPostBtn = document.getElementById("closeEditPostModalBtn");
+    const cancelEditPostBtn = document.getElementById("cancelEditPostBtn");
+    const editPostForm = document.getElementById("editPostForm");
+    const editPostTitleInp = document.getElementById("editPostTitleInput");
+    const editPostContentInp = document.getElementById("editPostContentInput");
+    const saveEditPostBtn = document.getElementById("saveEditPostBtn");
+
     let activeCommentsPostId = null;
     let activeReplyParentId = null;
     let currentCommentsData = [];
     let activeReportPostId = null;
+    let activeEditPostId = null;
     let lastFocusedTrigger = null;
     const reactInFlight = new Set();
 
@@ -1778,6 +2305,110 @@
       });
     }
 
+    // ── Edit & Delete Post Handlers ─────────────────────────────────────
+    function openEditPostModal(postId, triggerEl) {
+      const card = getPostCard(postId);
+      if (!card || !editPostOverlay) return;
+      lastFocusedTrigger = triggerEl || document.activeElement;
+      activeEditPostId = String(postId);
+      const titleEl = card.querySelector(".post-card-title");
+      const textEl = card.querySelector(".post-text");
+      editPostTitleInp.value = titleEl && !titleEl.hidden ? titleEl.textContent.trim() : "";
+      editPostContentInp.value = textEl ? textEl.innerText.trim() : "";
+      editPostOverlay.hidden = false;
+      setTimeout(() => editPostContentInp?.focus(), 30);
+    }
+
+    function closeEditPostModal() {
+      if (!editPostOverlay || editPostOverlay.hidden) return;
+      editPostOverlay.hidden = true;
+      activeEditPostId = null;
+      if (lastFocusedTrigger && typeof lastFocusedTrigger.focus === "function") {
+        lastFocusedTrigger.focus();
+      }
+    }
+
+    editPostForm?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!activeEditPostId) return;
+      const titleVal = editPostTitleInp.value.trim();
+      const contentVal = editPostContentInp.value.trim();
+      if (!contentVal) {
+        showToast("Post content cannot be empty.", "error");
+        return;
+      }
+      saveEditPostBtn.disabled = true;
+      try {
+        const res = await fetch(`/api/posts/${activeEditPostId}/edit`, {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json", "X-CSRF-TOKEN": csrfToken },
+          body: JSON.stringify({ _csrf_token: csrfToken, title: titleVal, content: contentVal })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+          throw new Error(data.error || "Could not update post.");
+        }
+        const card = getPostCard(activeEditPostId);
+        if (card) {
+          const titleEl = card.querySelector(".post-card-title");
+          if (titleEl) {
+            if (data.title) {
+              titleEl.textContent = data.title;
+              titleEl.hidden = false;
+            } else {
+              titleEl.textContent = "";
+              titleEl.hidden = true;
+            }
+          }
+          const textEl = card.querySelector(".post-text");
+          if (textEl) {
+            textEl.innerHTML = esc(data.content).replace(/\r?\n/g, "<br>");
+          }
+          const editedTag = card.querySelector(".post-edited-tag");
+          if (editedTag) editedTag.hidden = false;
+        }
+        closeEditPostModal();
+        showToast("Post updated.", "success");
+      } catch (err) {
+        showToast(err.message || "Could not update post.", "error");
+      } finally {
+        saveEditPostBtn.disabled = false;
+      }
+    });
+
+    closeEditPostBtn?.addEventListener("click", closeEditPostModal);
+    cancelEditPostBtn?.addEventListener("click", closeEditPostModal);
+    editPostOverlay?.addEventListener("click", (e) => {
+      if (e.target === editPostOverlay) closeEditPostModal();
+    });
+
+    async function handleDeletePost(postId) {
+      if (!confirm("Delete this post? It will be removed from the feed.")) return;
+      try {
+        const res = await fetch(`/api/posts/${postId}/delete`, {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json", "X-CSRF-TOKEN": csrfToken },
+          body: JSON.stringify({ _csrf_token: csrfToken })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+          throw new Error(data.error || "Could not delete post.");
+        }
+        const card = getPostCard(postId);
+        if (card) {
+          card.style.transition = "opacity .2s ease, transform .2s ease";
+          card.style.opacity = "0";
+          card.style.transform = "scale(0.98)";
+          setTimeout(() => card.remove(), 210);
+        }
+        showToast("Post deleted.", "success");
+      } catch (err) {
+        showToast(err.message || "Could not delete post.", "error");
+      }
+    }
+
     // ── Feed Event Delegation ───────────────────────────────────────────
     if (feedEl) {
       feedEl.addEventListener("click", (e) => {
@@ -1821,7 +2452,23 @@
           return;
         }
 
-        // 5. Pin / Unpin menu action
+        // 5. Edit post (author only)
+        const editBtn = e.target.closest(".js-edit-post-btn");
+        if (editBtn) {
+          closeAllPostMenus();
+          openEditPostModal(postId, card.querySelector(".post-menu-btn"));
+          return;
+        }
+
+        // 6. Delete post (author only)
+        const delBtn = e.target.closest(".js-delete-post-btn");
+        if (delBtn) {
+          closeAllPostMenus();
+          handleDeletePost(postId);
+          return;
+        }
+
+        // 7. Pin / Unpin menu action
         const pinBtn = e.target.closest(".js-pin-btn");
         if (pinBtn) {
           closeAllPostMenus();
@@ -1829,7 +2476,49 @@
           return;
         }
 
-        // 6. Report menu action
+        // 7b. One-click Boost Post (24h · 30 pts)
+        const boostBtn = e.target.closest(".js-boost-post-btn");
+        if (boostBtn && !boostBtn.disabled) {
+          closeAllPostMenus();
+          (async () => {
+            const boostCost = Number(boostBtn.dataset.cost || 30);
+            if (!confirm(`Spend ${boostCost} Vicinity Points to boost this post?`)) return;
+            boostBtn.disabled = true;
+            try {
+              const res = await fetch("/api/points/redeem", {
+                method: "POST",
+                credentials: "same-origin",
+                headers: { "Content-Type": "application/json", "X-CSRF-TOKEN": csrfToken },
+                body: JSON.stringify({ _csrf_token: csrfToken, perk_key: "boost_post", target_id: Number(postId) })
+              });
+              const data = await res.json();
+              if (!res.ok || !data.ok) {
+                throw new Error(data.error || "Could not boost post.");
+              }
+              const hdrRight = card.querySelector(".post-header-right");
+              if (hdrRight && !hdrRight.querySelector(".post-boosted-badge")) {
+                const badge = document.createElement("span");
+                badge.className = "post-boosted-badge";
+                badge.innerHTML = '<i class="fa-solid fa-bolt"></i> Boosted';
+                hdrRight.insertBefore(badge, hdrRight.firstChild);
+              }
+              const sp = boostBtn.querySelector("span");
+              if (sp) sp.textContent = "Boosted (24h active)";
+              boostBtn.style.opacity = "0.65";
+              const hdrPts = document.querySelector(".acc-points-bal");
+              if (hdrPts && data.summary && typeof data.summary.balance !== "undefined") {
+                hdrPts.innerHTML = `<i class="fa-solid fa-coins" style="color:#f59e0b;"></i> ${Number(data.summary.balance)} pts`;
+              }
+              showToast(data.message || "Post boosted for 24 hours!", "success");
+            } catch (err) {
+              boostBtn.disabled = false;
+              showToast(err.message || "Could not boost post.", "error");
+            }
+          })();
+          return;
+        }
+
+        // 8. Report menu action
         const reportBtn = e.target.closest(".js-report-btn");
         if (reportBtn) {
           closeAllPostMenus();
@@ -1864,6 +2553,10 @@
 
     document.addEventListener("keydown", (e) => {
       if (e.key !== "Escape") return;
+      if (editPostOverlay && !editPostOverlay.hidden) {
+        closeEditPostModal();
+        return;
+      }
       if (reportOverlay && !reportOverlay.hidden) {
         closeReportModal();
         return;
@@ -1880,6 +2573,66 @@
         const activeMenuBtn = document.querySelector(".post-menu.open .post-menu-btn");
         closeAllPostMenus();
         activeMenuBtn?.focus();
+      }
+    });
+
+    // ── Right Sidebar: Live Giveaway Countdowns & Leaderboard Refresh ──
+    function tickSidebarCountdowns() {
+      document.querySelectorAll(".js-rs-countdown[data-ends-ms]").forEach((el) => {
+        const ms = Number(el.dataset.endsMs || 0);
+        if (!ms) return;
+        const diff = ms - Date.now();
+        if (diff <= 0) {
+          el.textContent = "Ending soon";
+          return;
+        }
+        const sec = Math.floor(diff / 1000);
+        const d = Math.floor(sec / 86400);
+        const h = Math.floor((sec % 86400) / 3600);
+        const m = Math.floor((sec % 3600) / 60);
+        const s = sec % 60;
+        const pad = (n) => String(n).padStart(2, "0");
+        el.textContent = d > 0 ? `${d}d ${pad(h)}h left` : `${pad(h)}h ${pad(m)}m ${pad(s)}s`;
+      });
+    }
+    tickSidebarCountdowns();
+    setInterval(tickSidebarCountdowns, 1000);
+
+    const refreshLbBtn = document.getElementById("refreshLeaderboardBtn");
+    const lbListEl = document.getElementById("homeLeaderboardList");
+    refreshLbBtn?.addEventListener("click", async () => {
+      if (!lbListEl) return;
+      refreshLbBtn.disabled = true;
+      try {
+        const res = await fetch("/api/leaderboard/weekly?limit=5", { credentials: "same-origin" });
+        const data = await res.json();
+        if (!res.ok || !data.ok || !Array.isArray(data.neighbors)) return;
+        if (data.neighbors.length === 0) {
+          lbListEl.innerHTML = `<p style="margin:0;font-size:12.5px;color:var(--text-3);">Post, review, host giveaways or events to climb this week's board!</p>`;
+          return;
+        }
+        lbListEl.innerHTML = data.neighbors.map((tn) => {
+          const flairCls = tn.profile_flair ? ` flair-ring-${String(tn.profile_flair).replace(/[^a-z0-9_-]/gi, '')}` : '';
+          return `
+          <a href="/people/${Number(tn.id)}" class="rs-row-link" title="${esc(tn.summary || tn.community_label || '')}">
+            <span class="top-neighbor-rank r${Number(tn.rank)}">${Number(tn.rank)}</span>
+            <span class="top-neighbor-av${flairCls}">${tn.avatar ? `<img src="${esc(tn.avatar)}" alt="${esc(tn.name)}" />` : esc(tn.initials || '?')}</span>
+            <div style="min-width:0;flex:1;">
+              <div style="font-size:12.5px;font-weight:700;color:var(--text-1);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:4px;">
+                <span>${esc(tn.name)}</span>
+                ${tn.is_verified ? '<i class="fa-solid fa-circle-check" style="color:#0ea5e9;font-size:10px;"></i>' : ''}
+              </div>
+              <div style="font-size:11px;color:var(--text-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                <strong style="color:var(--accent);">${Number(tn.score)} pts</strong>${tn.summary ? ' · ' + esc(tn.summary) : ''}
+              </div>
+            </div>
+          </a>`;
+        }).join("");
+        showToast("Leaderboard refreshed.", "success");
+      } catch (err) {
+        showToast("Could not refresh leaderboard.", "error");
+      } finally {
+        refreshLbBtn.disabled = false;
       }
     });
   });

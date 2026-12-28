@@ -31,6 +31,10 @@ class Application
     {
         $this->rootPath = rtrim($rootPath, '/\\');
         $this->loadEnvironment();
+        $tz = (string) (env('APP_TIMEZONE', '') ?: 'America/Los_Angeles');
+        if (@date_default_timezone_set($tz) === false) {
+            date_default_timezone_set('UTC');
+        }
         $this->bootCoreServices();
     }
 

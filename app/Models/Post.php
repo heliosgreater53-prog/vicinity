@@ -62,6 +62,7 @@ class Post extends Model
         'notify_members',
         'feed',
         'community_id',
+        'boosted_until',
     ];
 
     public function user(): ?User

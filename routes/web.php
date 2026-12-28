@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 /** @var Core\Router $router */
 
+use App\Controllers\AdminController;
 use App\Controllers\AuthController;
 use App\Controllers\BusinessController;
 use App\Controllers\BusinessReviewController;
@@ -16,6 +17,7 @@ use App\Controllers\NewsController;
 use App\Controllers\NotificationController;
 use App\Controllers\PageController;
 use App\Controllers\PeopleController;
+use App\Controllers\PointsController;
 use App\Controllers\PostController;
 use App\Controllers\PulseController;
 use App\Controllers\SavedController;
@@ -86,8 +88,11 @@ $router->get('/businesses/:id', [BusinessController::class, 'detail'])
     ->name('businesses.detail');
 
 // -----------------------------------------------------------------------------
-// Global Search API (JSON)
+// Global Search Page & Live Suggest API
 // -----------------------------------------------------------------------------
+$router->get('/search', [SearchController::class, 'index'])
+    ->middleware('AuthMiddleware')
+    ->name('search.index');
 $router->get('/api/search', [SearchController::class, 'suggest'])
     ->middleware('AuthMiddleware');
 
@@ -169,6 +174,9 @@ $router->post('/events', [EventController::class, 'store'])
     ->middleware('AuthMiddleware')
     ->middleware('CsrfMiddleware')
     ->name('events.store');
+$router->get('/events/:id/ics', [EventController::class, 'exportIcs'])
+    ->middleware('AuthMiddleware')
+    ->name('events.ics');
 
 // Events RSVP & Details API (JSON)
 $router->post('/api/events/:id/rsvp', [EventController::class, 'toggleRsvp'])
@@ -204,6 +212,12 @@ $router->post('/api/posts/:id/pin', [PostController::class, 'togglePin'])
     ->middleware('AuthMiddleware')
     ->middleware('CsrfMiddleware');
 $router->post('/api/posts/:id/report', [PostController::class, 'report'])
+    ->middleware('AuthMiddleware')
+    ->middleware('CsrfMiddleware');
+$router->post('/api/posts/:id/edit', [PostController::class, 'updatePost'])
+    ->middleware('AuthMiddleware')
+    ->middleware('CsrfMiddleware');
+$router->post('/api/posts/:id/delete', [PostController::class, 'deletePost'])
     ->middleware('AuthMiddleware')
     ->middleware('CsrfMiddleware');
 
@@ -381,6 +395,15 @@ $router->post('/api/store/:id/buy', [StoreController::class, 'buy'])
 $router->post('/api/store/:id/status', [StoreController::class, 'updateStatus'])
     ->middleware('AuthMiddleware')
     ->middleware('CsrfMiddleware');
+$router->post('/api/store/:id/edit', [StoreController::class, 'updateItem'])
+    ->middleware('AuthMiddleware')
+    ->middleware('CsrfMiddleware');
+$router->post('/api/store/:id/offer', [StoreController::class, 'submitOffer'])
+    ->middleware('AuthMiddleware')
+    ->middleware('CsrfMiddleware');
+$router->post('/api/store/offers/:id/respond', [StoreController::class, 'respondOffer'])
+    ->middleware('AuthMiddleware')
+    ->middleware('CsrfMiddleware');
 $router->post('/api/store/:id/delete', [StoreController::class, 'destroy'])
     ->middleware('AuthMiddleware')
     ->middleware('CsrfMiddleware');
@@ -398,6 +421,9 @@ $router->post('/api/store/giveaways/:id/draw', [StoreController::class, 'drawGiv
     ->middleware('AuthMiddleware')
     ->middleware('CsrfMiddleware');
 $router->post('/api/store/giveaways/:id/winner', [StoreController::class, 'pickWinner'])
+    ->middleware('AuthMiddleware')
+    ->middleware('CsrfMiddleware');
+$router->post('/api/store/giveaways/:id/end', [StoreController::class, 'endGiveaway'])
     ->middleware('AuthMiddleware')
     ->middleware('CsrfMiddleware');
 
@@ -495,6 +521,23 @@ $router->post('/api/groups/messages/:id/delete', [MessageShareController::class,
 // Legal, Support & Live Platform Stats
 // -----------------------------------------------------------------------------
 $router->get('/api/stats/live', [PageController::class, 'statsApi']);
+$router->get('/api/leaderboard/weekly', [HomeController::class, 'leaderboard'])
+    ->middleware('AuthMiddleware');
+
+// -----------------------------------------------------------------------------
+// Vicinity Points & Point Shop
+// -----------------------------------------------------------------------------
+$router->get('/points', [PointsController::class, 'index'])
+    ->middleware('AuthMiddleware')
+    ->name('points.index');
+$router->get('/api/points/summary', [PointsController::class, 'summaryApi'])
+    ->middleware('AuthMiddleware');
+$router->post('/api/points/redeem', [PointsController::class, 'redeem'])
+    ->middleware('AuthMiddleware')
+    ->middleware('CsrfMiddleware');
+$router->post('/api/points/flair', [PointsController::class, 'equipFlair'])
+    ->middleware('AuthMiddleware')
+    ->middleware('CsrfMiddleware');
 $router->get('/terms', [PageController::class, 'terms'])->name('terms');
 $router->get('/privacy', [PageController::class, 'privacy'])->name('privacy');
 $router->get('/guidelines', [PageController::class, 'guidelines'])->name('guidelines');
@@ -502,3 +545,55 @@ $router->get('/help', [PageController::class, 'help'])->name('help');
 $router->get('/contact', [PageController::class, 'contact'])->name('contact');
 $router->get('/report-bug', [PageController::class, 'reportBug'])->name('report-bug');
 $router->post('/api/support/submit', [PageController::class, 'submitSupport']);
+
+// -----------------------------------------------------------------------------
+// Admin Dashboard & Moderation APIs
+// -----------------------------------------------------------------------------
+$router->get('/admin', [AdminController::class, 'index'])
+    ->middleware('AdminMiddleware')
+    ->name('admin.index');
+$router->post('/api/admin/reports/:id/resolve', [AdminController::class, 'resolveReport'])
+    ->middleware('AdminMiddleware')
+    ->middleware('CsrfMiddleware');
+$router->post('/api/admin/news/:id/action', [AdminController::class, 'moderateNews'])
+    ->middleware('AdminMiddleware')
+    ->middleware('CsrfMiddleware');
+$router->post('/api/admin/pulse/:id/action', [AdminController::class, 'moderatePulse'])
+    ->middleware('AdminMiddleware')
+    ->middleware('CsrfMiddleware');
+$router->post('/api/admin/store/:id/action', [AdminController::class, 'moderateStore'])
+    ->middleware('AdminMiddleware')
+    ->middleware('CsrfMiddleware');
+$router->post('/api/admin/giveaways/:id/action', [AdminController::class, 'moderateGiveaway'])
+    ->middleware('AdminMiddleware')
+    ->middleware('CsrfMiddleware');
+$router->post('/api/admin/verifications/:id/review', [AdminController::class, 'reviewVerification'])
+    ->middleware('AdminMiddleware')
+    ->middleware('CsrfMiddleware');
+$router->post('/api/admin/users/:id/role', [AdminController::class, 'updateUserRole'])
+    ->middleware('AdminMiddleware')
+    ->middleware('CsrfMiddleware');
+$router->post('/api/admin/users/:id/verify', [AdminController::class, 'toggleUserVerified'])
+    ->middleware('AdminMiddleware')
+    ->middleware('CsrfMiddleware');
+$router->post('/api/admin/users/:id/suspend', [AdminController::class, 'suspendUser'])
+    ->middleware('AdminMiddleware')
+    ->middleware('CsrfMiddleware');
+$router->post('/api/admin/users/:id/points', [AdminController::class, 'adjustUserPoints'])
+    ->middleware('AdminMiddleware')
+    ->middleware('CsrfMiddleware');
+$router->post('/api/admin/perks/save', [AdminController::class, 'savePerk'])
+    ->middleware('AdminMiddleware')
+    ->middleware('CsrfMiddleware');
+$router->post('/api/admin/perks/:id/toggle', [AdminController::class, 'togglePerk'])
+    ->middleware('AdminMiddleware')
+    ->middleware('CsrfMiddleware');
+$router->post('/api/admin/redemptions/:id/fulfill', [AdminController::class, 'fulfillRedemption'])
+    ->middleware('AdminMiddleware')
+    ->middleware('CsrfMiddleware');
+$router->post('/api/admin/tickets/:id/update', [AdminController::class, 'updateTicket'])
+    ->middleware('AdminMiddleware')
+    ->middleware('CsrfMiddleware');
+$router->post('/api/admin/announcements', [AdminController::class, 'broadcast'])
+    ->middleware('AdminMiddleware')
+    ->middleware('CsrfMiddleware');

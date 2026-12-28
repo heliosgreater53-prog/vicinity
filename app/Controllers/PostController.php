@@ -476,7 +476,7 @@ class PostController extends Controller
                    FROM posts p
                    LEFT JOIN users u ON u.id = p.user_id
                    LEFT JOIN post_reactions pr ON pr.post_id = p.id AND pr.user_id = :uid
-                  WHERE p.id = :pid
+                  WHERE p.id = :pid AND p.deleted_at IS NULL
                   LIMIT 1"
             );
             $pStmt->execute([':uid' => $userId, ':pid' => $postId]);
@@ -858,7 +858,7 @@ class PostController extends Controller
 
             $result = $db->transaction(function () use ($pdo, $postId, $userId, $reaction): ?array {
                 $pStmt = $pdo->prepare(
-                    "SELECT id, user_id, content, feed, community_id, likes_count, dislikes_count FROM posts WHERE id = :pid FOR UPDATE"
+                    "SELECT id, user_id, content, feed, community_id, likes_count, dislikes_count FROM posts WHERE id = :pid AND deleted_at IS NULL FOR UPDATE"
                 );
                 $pStmt->execute([':pid' => $postId]);
                 $post = $pStmt->fetch(\PDO::FETCH_ASSOC);
@@ -1057,6 +1057,97 @@ class PostController extends Controller
             ]);
         } catch (\Throwable) {
             return $this->json(['error' => 'Could not submit report.'], 500);
+        }
+    }
+
+    // ── POST /api/posts/:id/edit ─────────────────────────────────────────────
+
+    public function updatePost(Request $request, string|int $id): Response
+    {
+        if (!auth()->check()) {
+            return $this->json(['error' => 'Unauthorized'], 401);
+        }
+
+        $postId  = (int) $id;
+        $userId  = (int) auth()->id();
+        $title   = trim((string) ($request->post('title') ?? $request->json('title') ?? ''));
+        $content = trim((string) ($request->post('content') ?? $request->json('content') ?? ''));
+
+        if ($content === '' || mb_strlen($content) > 5000) {
+            return $this->json(['error' => 'Post content must be between 1 and 5,000 characters.'], 422);
+        }
+
+        try {
+            $pdo  = Database::getInstance()->getPdo();
+            $stmt = $pdo->prepare("SELECT id, user_id, deleted_at FROM posts WHERE id = :id LIMIT 1");
+            $stmt->execute([':id' => $postId]);
+            $row = $stmt->fetch(\PDO::FETCH_ASSOC);
+
+            if (!$row || !empty($row['deleted_at'])) {
+                return $this->json(['error' => 'Post not found.'], 404);
+            }
+            if ((int) $row['user_id'] !== $userId) {
+                return $this->json(['error' => 'Only the author can edit this post.'], 403);
+            }
+
+            $cleanTitle = $title !== '' ? mb_substr($title, 0, 160) : null;
+            $pdo->prepare(
+                "UPDATE posts
+                    SET title = :title, content = :content, edited_at = NOW(), updated_at = NOW()
+                  WHERE id = :id"
+            )->execute([
+                ':title'   => $cleanTitle,
+                ':content' => $content,
+                ':id'      => $postId,
+            ]);
+
+            return $this->json([
+                'ok'      => true,
+                'post_id' => $postId,
+                'title'   => $cleanTitle,
+                'content' => $content,
+                'edited'  => true,
+                'message' => 'Post updated.',
+            ]);
+        } catch (\Throwable) {
+            return $this->json(['error' => 'Could not update post.'], 500);
+        }
+    }
+
+    // ── POST /api/posts/:id/delete ───────────────────────────────────────────
+
+    public function deletePost(Request $request, string|int $id): Response
+    {
+        if (!auth()->check()) {
+            return $this->json(['error' => 'Unauthorized'], 401);
+        }
+
+        $postId = (int) $id;
+        $userId = (int) auth()->id();
+
+        try {
+            $pdo  = Database::getInstance()->getPdo();
+            $stmt = $pdo->prepare("SELECT id, user_id, deleted_at FROM posts WHERE id = :id LIMIT 1");
+            $stmt->execute([':id' => $postId]);
+            $row = $stmt->fetch(\PDO::FETCH_ASSOC);
+
+            if (!$row || !empty($row['deleted_at'])) {
+                return $this->json(['error' => 'Post not found.'], 404);
+            }
+            if ((int) $row['user_id'] !== $userId) {
+                return $this->json(['error' => 'Only the author can delete this post.'], 403);
+            }
+
+            $pdo->prepare("UPDATE posts SET deleted_at = NOW(), updated_at = NOW() WHERE id = :id")
+                ->execute([':id' => $postId]);
+
+            return $this->json([
+                'ok'      => true,
+                'post_id' => $postId,
+                'message' => 'Post deleted.',
+            ]);
+        } catch (\Throwable) {
+            return $this->json(['error' => 'Could not delete post.'], 500);
         }
     }
 

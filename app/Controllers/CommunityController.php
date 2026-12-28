@@ -7,6 +7,8 @@ namespace App\Controllers;
 use App\Models\Community;
 use App\Models\Post;
 use App\Models\SavedItem;
+use App\Services\LeaderboardService;
+use App\Services\PollService;
 use App\Services\UserSettingsService;
 use Core\Controller;
 use Core\Database;
@@ -43,13 +45,18 @@ class CommunityController extends Controller
                 $joinedCommunityIds = array_map('intval', $stmt->fetchAll(\PDO::FETCH_COLUMN));
 
                 if (!empty($joinedCommunityIds)) {
-                    $communityPosts = Post::hydrateAll(
-                        Post::where('feed', 'group')
-                            ->whereIn('community_id', $joinedCommunityIds)
-                            ->latest()
-                            ->limit(50)
-                            ->get()
+                    $cPh = implode(',', array_fill(0, count($joinedCommunityIds), '?'));
+                    $gpStmt = $pdo->prepare(
+                        "SELECT * FROM posts
+                          WHERE feed = 'group'
+                            AND deleted_at IS NULL
+                            AND community_id IN ({$cPh})
+                          ORDER BY (boosted_until IS NOT NULL AND boosted_until > NOW()) DESC,
+                                   created_at DESC, id DESC
+                          LIMIT 50"
                     );
+                    $gpStmt->execute($joinedCommunityIds);
+                    $communityPosts = Post::hydrateAll($gpStmt->fetchAll(\PDO::FETCH_ASSOC));
 
                     $userSettings  = UserSettingsService::getForUser($userId);
                     $blockedIds    = array_flip($userSettings['blocked_user_ids'] ?? []);
@@ -81,11 +88,61 @@ class CommunityController extends Controller
         }
 
         $savedPostIds = SavedItem::savedIdsForUser($userId, 'post');
+        $postIds      = array_map(static fn (Post $p): int => (int) $p->id, $communityPosts);
+        $pollsByPost  = PollService::forPosts($postIds, $userId);
+        $postMeta     = [];
+
+        if ($userId > 0 && !empty($postIds)) {
+            try {
+                $pdo = Database::getInstance()->getPdo();
+                $ph  = implode(',', array_fill(0, count($postIds), '?'));
+
+                $rStmt = $pdo->prepare("SELECT post_id, reaction FROM post_reactions WHERE user_id = ? AND post_id IN ({$ph})");
+                $rStmt->execute(array_merge([$userId], $postIds));
+                $reactions = [];
+                foreach ($rStmt->fetchAll(\PDO::FETCH_ASSOC) as $r) {
+                    $reactions[(int) $r['post_id']] = (string) $r['reaction'];
+                }
+
+                $pStmt = $pdo->prepare("SELECT post_id FROM post_pins WHERE user_id = ? AND post_id IN ({$ph})");
+                $pStmt->execute(array_merge([$userId], $postIds));
+                $pinnedSet = array_flip(array_map('intval', $pStmt->fetchAll(\PDO::FETCH_COLUMN)));
+
+                $repStmt = $pdo->prepare("SELECT post_id FROM post_reports WHERE user_id = ? AND post_id IN ({$ph})");
+                $repStmt->execute(array_merge([$userId], $postIds));
+                $reportedSet = array_flip(array_map('intval', $repStmt->fetchAll(\PDO::FETCH_COLUMN)));
+
+                foreach ($postIds as $pid) {
+                    $postMeta[$pid] = [
+                        'reaction' => $reactions[$pid] ?? null,
+                        'pinned'   => isset($pinnedSet[$pid]),
+                        'reported' => isset($reportedSet[$pid]),
+                        'saved'    => isset($savedPostIds[$pid]),
+                    ];
+                }
+
+                if (!empty($pinnedSet)) {
+                    usort($communityPosts, static function (Post $a, Post $b) use ($pinnedSet): int {
+                        $pa = isset($pinnedSet[(int) $a->id]) ? 1 : 0;
+                        $pb = isset($pinnedSet[(int) $b->id]) ? 1 : 0;
+                        if ($pa !== $pb) {
+                            return $pb <=> $pa;
+                        }
+                        return strcmp((string) ($b->created_at ?? ''), (string) ($a->created_at ?? ''));
+                    });
+                }
+            } catch (\Throwable) {
+                // graceful fallback
+            }
+        }
 
         return $this->view('community.index', [
             'title'                   => 'Neighborhood Communities – Vicinity',
             'communities'             => $communities,
             'communityPosts'          => $communityPosts,
+            'postMeta'                => $postMeta,
+            'pollsByPost'             => $pollsByPost,
+            'topNeighbors'            => LeaderboardService::topNeighborsThisWeek(5),
             'joinedCommunityIds'      => $joinedCommunityIds,
             'myGroupsCount'           => count($joinedCommunityIds),
             'pendingInvitationsCount' => $pendingInvitationsCount,

@@ -222,7 +222,7 @@
       <span class="ver-tab-count"><?= count($myBusinesses) ?></span>
     </button>
     <button type="button" class="ver-tab-btn" data-ver-tab="queue">
-      <i class="fa-solid fa-list-check"></i> Review Queue
+      <i class="fa-solid fa-list-check"></i> <?= !empty($isStaff) ? 'Review Queue' : 'My Requests' ?>
       <span class="ver-tab-count" id="verPendingTabCount"><?= $pendingCount ?></span>
     </button>
   </nav>
@@ -233,7 +233,7 @@
       <div class="ver-panel-header">
         <div>
           <h2>Submit a Verification Request</h2>
-          <p>Provide accurate proof of identity or business ownership to earn the verified badge.</p>
+          <p>Provide accurate proof of identity or business ownership to earn the verified badge. Want faster review? Use <strong>Fast-Track Priority</strong> in the <a href="/points" style="color:var(--accent);font-weight:700;text-decoration:none;">Point Shop</a>.</p>
         </div>
         <?php if (!empty($me['is_verified'])): ?>
           <span class="ver-pill verified"><i class="fa-solid fa-circle-check"></i> Your Profile is Verified</span>
@@ -310,13 +310,15 @@
     </div>
   </section>
 
-  <!-- Tab 3: Review Queue -->
+  <!-- Tab 3: Review Queue (Staff) / My Requests (Members) -->
   <section class="ver-pane" id="ver-pane-queue">
     <div class="ver-panel">
       <div class="ver-panel-header">
         <div>
-          <h2>Verification Review Queue</h2>
-          <p>Approve or decline pending requests. Decisions update badges immediately and notify applicants.</p>
+          <h2><?= !empty($isStaff) ? 'Verification Review Queue' : 'My Submitted Requests' ?></h2>
+          <p><?= !empty($isStaff)
+            ? 'Approve or decline pending requests. Decisions update badges immediately and notify applicants (also available in <a href="/admin" style="color:var(--accent);font-weight:700;text-decoration:none;">Admin Dashboard</a>).'
+            : 'Track the status of your profile and business verification submissions.' ?></p>
         </div>
       </div>
       <?php if (empty($allRequests)): ?>
@@ -336,13 +338,20 @@
                   </strong>
                   <span style="font-size:12px;color:var(--text-3);margin-left:8px;">submitted by <?= e($r['requester_name']) ?></span>
                 </div>
-                <span class="ver-pill <?= e($r['status'] === 'approved' ? 'verified' : $r['status']) ?>"><?= e(ucfirst($r['status'])) ?></span>
+                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                  <?php if (!empty($r['is_priority'])): ?>
+                    <span class="ver-pill" style="background:rgba(245,158,11,0.16);color:#b45309;border:1px solid rgba(245,158,11,0.38);">
+                      <i class="fa-solid fa-bolt"></i> Fast-Track Priority
+                    </span>
+                  <?php endif; ?>
+                  <span class="ver-pill <?= e($r['status'] === 'approved' ? 'verified' : $r['status']) ?>"><?= e(ucfirst($r['status'])) ?></span>
+                </div>
               </div>
               <p style="margin:0;color:var(--text-2);font-size:13.5px;line-height:1.55;"><?= e($r['evidence_note']) ?></p>
               <?php if (!empty($r['contact_info'])): ?>
                 <div style="font-size:12px;color:var(--text-3);"><i class="fa-solid fa-address-card" style="color:var(--accent);margin-right:4px;"></i><?= e($r['contact_info']) ?></div>
               <?php endif; ?>
-              <?php if ($r['status'] === 'pending'): ?>
+              <?php if ($r['status'] === 'pending' && !empty($isStaff)): ?>
                 <div style="display:flex;gap:8px;padding-top:6px;">
                   <button type="button" class="ver-btn-sm approve js-ver-decide" data-id="<?= (int) $r['id'] ?>" data-decision="approved">
                     <i class="fa-solid fa-circle-check"></i> Approve &amp; Grant Badge
@@ -351,6 +360,8 @@
                     <i class="fa-solid fa-xmark"></i> Reject
                   </button>
                 </div>
+              <?php elseif (!empty($r['reviewer_note'])): ?>
+                <div style="font-size:12px;color:var(--text-3);padding-top:4px;"><strong style="color:var(--text-2);">Reviewer note:</strong> <?= e($r['reviewer_note']) ?></div>
               <?php endif; ?>
             </div>
           <?php endforeach; ?>

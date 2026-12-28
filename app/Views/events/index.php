@@ -375,6 +375,157 @@
     border-color: #ef4444;
     color: #fca5a5;
   }
+
+  /* Add to Calendar (.ics) Button */
+  .btn-ics-sm {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    padding: 7px 11px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--text-2);
+    font-size: 0.78rem;
+    font-weight: 600;
+    text-decoration: none;
+    transition: all 0.15s ease;
+    white-space: nowrap;
+  }
+  .btn-ics-sm:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+    background: var(--accent-light);
+  }
+
+  /* Month Calendar View */
+  .ev-cal-layout {
+    display: grid;
+    grid-template-columns: 1.3fr 0.9fr;
+    gap: 20px;
+    align-items: start;
+  }
+  @media (max-width: 900px) {
+    .ev-cal-layout { grid-template-columns: 1fr; }
+  }
+  .ev-cal-card {
+    background: var(--surface);
+    border: 1px solid var(--border-light);
+    border-radius: var(--r-xl, 16px);
+    padding: 18px;
+    box-shadow: var(--shadow-sm);
+  }
+  .ev-cal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+  .ev-cal-month-title {
+    margin: 0;
+    font-size: 1.08rem;
+    font-weight: 800;
+    color: var(--text-1);
+  }
+  .ev-cal-nav {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .ev-cal-nav button {
+    padding: 6px 11px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--text-1);
+    font-size: 0.8rem;
+    font-weight: 700;
+    cursor: pointer;
+    font-family: inherit;
+  }
+  .ev-cal-nav button:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+  .ev-cal-weekdays,
+  .ev-cal-grid {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .ev-cal-weekdays {
+    margin-bottom: 6px;
+  }
+  .ev-cal-weekdays span {
+    text-align: center;
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    color: var(--text-3);
+    padding: 4px 0;
+  }
+  .ev-cal-cell {
+    min-height: 62px;
+    padding: 6px;
+    border-radius: 11px;
+    border: 1px solid var(--border-light);
+    background: var(--surface-2);
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: space-between;
+    cursor: pointer;
+    transition: border-color 0.14s ease, background 0.14s ease;
+  }
+  .ev-cal-cell.is-outside {
+    opacity: 0.4;
+    cursor: default;
+  }
+  .ev-cal-cell:not(.is-outside):hover {
+    border-color: var(--accent);
+  }
+  .ev-cal-cell.is-today {
+    border-color: var(--accent);
+    background: var(--accent-light);
+  }
+  .ev-cal-cell.is-selected {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px hsla(140, 62%, 39%, 0.25);
+  }
+  .ev-cal-day-num {
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: var(--text-1);
+  }
+  .ev-cal-dots {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 3px;
+    width: 100%;
+  }
+  .ev-cal-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--accent);
+  }
+  .ev-cal-count-tag {
+    font-size: 0.66rem;
+    font-weight: 800;
+    color: var(--accent-dark);
+  }
+  [data-theme="dark"] .ev-cal-count-tag { color: #4ade80; }
+  .ev-cal-agenda-item {
+    padding: 12px;
+    border-radius: 12px;
+    background: var(--surface-2);
+    border: 1px solid var(--border-light);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
 </style>
 <?php $this->endSection(); ?>
 
@@ -441,6 +592,9 @@
             <button class="events-tab-btn" data-tab="all">
               <i class="fa-solid fa-calendar-days"></i> All Events (7 Days)
             </button>
+            <button class="events-tab-btn" data-tab="calendar">
+              <i class="fa-regular fa-calendar"></i> Calendar
+            </button>
             <button class="events-tab-btn" data-tab="my-events">
               <i class="fa-solid fa-user-check"></i> My Events
               <span class="events-tab-badge" id="myEventsCount"><?= count($myEvents) ?></span>
@@ -499,17 +653,22 @@
                           </div>
                           <span class="attendee-count" data-rsvp-count-for="<?= $eid ?>"><?= (int) ($e->attendees_count ?? 0) ?> going</span>
                         </div>
-                        <button type="button"
-                                class="btn-attend js-rsvp-btn<?= $isGoingFeatured ? ' attending' : '' ?>"
-                                data-event-id="<?= $eid ?>"
-                                data-variant="featured"
-                                aria-pressed="<?= $isGoingFeatured ? 'true' : 'false' ?>">
-                          <?php if ($isGoingFeatured): ?>
-                            <i class="fa-solid fa-check"></i> Going
-                          <?php else: ?>
-                            RSVP <i class="fa-solid fa-arrow-right"></i>
-                          <?php endif; ?>
-                        </button>
+                        <div style="display:flex;align-items:center;gap:6px;">
+                          <a href="/events/<?= $eid ?>/ics" class="btn-ics-sm" title="Download .ics calendar file" aria-label="Add to calendar">
+                            <i class="fa-regular fa-calendar-plus"></i> .ics
+                          </a>
+                          <button type="button"
+                                  class="btn-attend js-rsvp-btn<?= $isGoingFeatured ? ' attending' : '' ?>"
+                                  data-event-id="<?= $eid ?>"
+                                  data-variant="featured"
+                                  aria-pressed="<?= $isGoingFeatured ? 'true' : 'false' ?>">
+                            <?php if ($isGoingFeatured): ?>
+                              <i class="fa-solid fa-check"></i> Going
+                            <?php else: ?>
+                              RSVP <i class="fa-solid fa-arrow-right"></i>
+                            <?php endif; ?>
+                          </button>
+                        </div>
                       </div>
                     </div>
                   </div>
@@ -553,6 +712,9 @@
                     <?php $isGoingNext = isset($rsvpedEventIds[$eid]); ?>
                     <div class="event-list-action" style="display:flex;align-items:center;gap:8px;">
                       <span class="event-list-going" data-rsvp-count-for="<?= $eid ?>"><?= (int) ($e->attendees_count ?? 0) ?> going</span>
+                      <a href="/events/<?= $eid ?>/ics" class="btn-ics-sm" title="Add to calendar (.ics)" aria-label="Add to calendar">
+                        <i class="fa-regular fa-calendar-plus"></i>
+                      </a>
                       <button type="button"
                               class="btn-unsave js-bookmark-btn<?= $isListSaved ? ' saved is-saved' : '' ?>"
                               data-item-type="event"
@@ -622,6 +784,9 @@
                         <?php $isGoingAll = isset($rsvpedEventIds[$eid]); ?>
                         <div class="event-list-action" style="display:flex;align-items:center;gap:8px;">
                           <span class="event-list-going" data-rsvp-count-for="<?= $eid ?>"><?= (int) ($e->attendees_count ?? 0) ?> going</span>
+                          <a href="/events/<?= $eid ?>/ics" class="btn-ics-sm" title="Add to calendar (.ics)" aria-label="Add to calendar">
+                            <i class="fa-regular fa-calendar-plus"></i>
+                          </a>
                           <button type="button"
                                   class="btn-unsave js-bookmark-btn<?= $isAllSaved ? ' saved is-saved' : '' ?>"
                                   data-item-type="event"
@@ -660,7 +825,33 @@
             <?php endif; ?>
           </section>
 
-          <!-- ─── TAB 3: MY EVENTS (CREATED BY ME) ─── -->
+          <!-- ─── TAB 3: MONTH CALENDAR VIEW ─── -->
+          <section id="tab-calendar" class="events-pane">
+            <div class="ev-cal-layout">
+              <div class="ev-cal-card">
+                <div class="ev-cal-header">
+                  <h3 class="ev-cal-month-title" id="evCalMonthTitle">Month</h3>
+                  <div class="ev-cal-nav">
+                    <button type="button" id="evCalPrevBtn" aria-label="Previous month"><i class="fa-solid fa-chevron-left"></i></button>
+                    <button type="button" id="evCalTodayBtn">Today</button>
+                    <button type="button" id="evCalNextBtn" aria-label="Next month"><i class="fa-solid fa-chevron-right"></i></button>
+                  </div>
+                </div>
+                <div class="ev-cal-weekdays">
+                  <span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span>
+                </div>
+                <div class="ev-cal-grid" id="evCalGrid"></div>
+              </div>
+              <div class="ev-cal-card">
+                <div class="ev-cal-header" style="margin-bottom:10px;">
+                  <h3 class="ev-cal-month-title" id="evCalAgendaTitle" style="font-size:0.98rem;">Events</h3>
+                </div>
+                <div id="evCalAgendaList" style="display:flex;flex-direction:column;gap:10px;"></div>
+              </div>
+            </div>
+          </section>
+
+          <!-- ─── TAB 4: MY EVENTS (CREATED BY ME) ─── -->
           <section id="tab-my-events" class="events-pane">
             <div class="events-section-label">
               <i class="fa-solid fa-user-check"></i> Events You Created
@@ -863,50 +1054,170 @@
       }
     };
 
-    // Persistent RSVP Buttons toggle
-    document.querySelectorAll(".js-rsvp-btn").forEach((btn) => {
-      btn.addEventListener("click", async (e) => {
-        e.preventDefault();
-        if (btn.disabled) return;
-        const eventId = btn.dataset.eventId;
-        if (!eventId) return;
+    // Persistent RSVP Buttons toggle (delegated for static + calendar views)
+    document.addEventListener("click", async (e) => {
+      const btn = e.target.closest(".js-rsvp-btn");
+      if (!btn || btn.disabled) return;
+      e.preventDefault();
+      const eventId = btn.dataset.eventId;
+      if (!eventId) return;
 
-        const wasGoing = btn.classList.contains("attending");
-        document.querySelectorAll(`.js-rsvp-btn[data-event-id="${eventId}"]`).forEach((b) => {
-          b.disabled = true;
+      const wasGoing = btn.classList.contains("attending");
+      document.querySelectorAll(`.js-rsvp-btn[data-event-id="${eventId}"]`).forEach((b) => {
+        b.disabled = true;
+      });
+
+      try {
+        const res = await fetch(`/api/events/${encodeURIComponent(eventId)}/rsvp`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-CSRF-TOKEN": csrfToken,
+            "Accept": "application/json"
+          },
+          body: JSON.stringify({ _csrf_token: csrfToken })
         });
 
-        try {
-          const res = await fetch(`/api/events/${encodeURIComponent(eventId)}/rsvp`, {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              "X-CSRF-TOKEN": csrfToken,
-              "Accept": "application/json"
-            },
-            body: JSON.stringify({ _csrf_token: csrfToken })
-          });
-
-          const data = await res.json().catch(() => ({}));
-          if (!res.ok || !data.ok) {
-            showEventsToast(data.error || "Could not update RSVP status.", true);
-            return;
-          }
-
-          const nowGoing = !!data.going;
-          const count = Number.isFinite(data.attendees_count) ? data.attendees_count : parseInt(data.attendees_count, 10) || 0;
-          const delta = nowGoing === wasGoing ? 0 : (nowGoing ? 1 : -1);
-          syncRsvpUi(eventId, nowGoing, count, delta);
-          showEventsToast(nowGoing ? "You're going to this event!" : "RSVP removed.");
-        } catch (err) {
-          showEventsToast("Network error while updating RSVP.", true);
-        } finally {
-          document.querySelectorAll(`.js-rsvp-btn[data-event-id="${eventId}"]`).forEach((b) => {
-            b.disabled = false;
-          });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) {
+          showEventsToast(data.error || "Could not update RSVP status.", true);
+          return;
         }
-      });
+
+        const nowGoing = !!data.going;
+        const count = Number.isFinite(data.attendees_count) ? data.attendees_count : parseInt(data.attendees_count, 10) || 0;
+        const delta = nowGoing === wasGoing ? 0 : (nowGoing ? 1 : -1);
+        syncRsvpUi(eventId, nowGoing, count, delta);
+        // Sync calendar cache as well
+        const calEv = calendarEventsData.find((item) => Number(item.id) === Number(eventId));
+        if (calEv) {
+          calEv.going = nowGoing;
+          calEv.attendees_count = count;
+        }
+        showEventsToast(nowGoing ? "You're going to this event!" : "RSVP removed.");
+      } catch (err) {
+        showEventsToast("Network error while updating RSVP.", true);
+      } finally {
+        document.querySelectorAll(`.js-rsvp-btn[data-event-id="${eventId}"]`).forEach((b) => {
+          b.disabled = false;
+        });
+      }
     });
+
+    // ── Interactive Month Calendar & Day Agenda ─────────────────────────
+    const calendarEventsData = <?= json_encode($calendarEvents ?? [], JSON_UNESCAPED_SLASHES) ?>;
+    const calGridEl = document.getElementById("evCalGrid");
+    const calMonthTitleEl = document.getElementById("evCalMonthTitle");
+    const calAgendaTitleEl = document.getElementById("evCalAgendaTitle");
+    const calAgendaListEl = document.getElementById("evCalAgendaList");
+    const todayStr = <?= json_encode($today) ?>;
+    let calCursor = new Date(todayStr + "T00:00:00");
+    let selectedCalDate = todayStr;
+
+    const eventsByDate = {};
+    calendarEventsData.forEach((ev) => {
+      if (!ev.event_date) return;
+      (eventsByDate[ev.event_date] = eventsByDate[ev.event_date] || []).push(ev);
+    });
+
+    function fmtIsoDate(d) {
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, "0");
+      const day = String(d.getDate()).padStart(2, "0");
+      return `${y}-${m}-${day}`;
+    }
+
+    function renderCalAgenda(dateStr) {
+      if (!calAgendaListEl || !calAgendaTitleEl) return;
+      const dObj = new Date(dateStr + "T00:00:00");
+      calAgendaTitleEl.textContent = dObj.toLocaleDateString(undefined, { weekday: "short", month: "long", day: "numeric", year: "numeric" });
+      const list = eventsByDate[dateStr] || [];
+      if (list.length === 0) {
+        calAgendaListEl.innerHTML = `<div style="padding:18px;text-align:center;color:var(--text-3);font-size:0.88rem;border:1.5px dashed var(--border);border-radius:12px;">No events scheduled for this date.</div>`;
+        return;
+      }
+      calAgendaListEl.innerHTML = list.map((ev) => `
+        <div class="ev-cal-agenda-item">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+            <strong style="font-size:0.95rem;color:var(--text-1);">${escapeHtml(ev.title)}</strong>
+            <span class="my-event-chip">${escapeHtml(ev.category)}</span>
+          </div>
+          <div style="font-size:0.82rem;color:var(--text-2);display:flex;flex-direction:column;gap:3px;">
+            <span><i class="fa-regular fa-clock" style="color:var(--accent);width:16px;"></i> ${escapeHtml(ev.time_label)}</span>
+            <span><i class="fa-solid fa-location-dot" style="color:var(--accent);width:16px;"></i> ${escapeHtml(ev.location)}</span>
+          </div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:6px;border-top:1px solid var(--border-light);">
+            <span style="font-size:0.8rem;font-weight:700;color:var(--text-3);" data-rsvp-count-for="${ev.id}">${ev.attendees_count} going</span>
+            <div style="display:flex;align-items:center;gap:6px;">
+              <a href="/events/${ev.id}/ics" class="btn-ics-sm" title="Add to calendar (.ics)">
+                <i class="fa-regular fa-calendar-plus"></i> .ics
+              </a>
+              <button type="button"
+                      class="btn-attend-sm js-rsvp-btn${ev.going ? ' attending' : ''}"
+                      data-event-id="${ev.id}"
+                      data-variant="compact"
+                      aria-pressed="${ev.going ? 'true' : 'false'}">
+                ${ev.going ? '<i class="fa-solid fa-check"></i> Going' : 'RSVP'}
+              </button>
+            </div>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    function renderCalendar() {
+      if (!calGridEl || !calMonthTitleEl) return;
+      const year = calCursor.getFullYear();
+      const month = calCursor.getMonth();
+      calMonthTitleEl.textContent = new Date(year, month, 1).toLocaleDateString(undefined, { month: "long", year: "numeric" });
+
+      const firstDow = new Date(year, month, 1).getDay();
+      const daysInMonth = new Date(year, month + 1, 0).getDate();
+      const cells = [];
+
+      for (let i = 0; i < firstDow; i++) {
+        cells.push(`<div class="ev-cal-cell is-outside"></div>`);
+      }
+      for (let day = 1; day <= daysInMonth; day++) {
+        const iso = fmtIsoDate(new Date(year, month, day));
+        const evList = eventsByDate[iso] || [];
+        const isToday = iso === todayStr;
+        const isSel = iso === selectedCalDate;
+        const dots = evList.slice(0, 3).map(() => `<span class="ev-cal-dot"></span>`).join("");
+        cells.push(`
+          <div class="ev-cal-cell${isToday ? ' is-today' : ''}${isSel ? ' is-selected' : ''}" data-cal-date="${iso}" role="button" tabindex="0">
+            <span class="ev-cal-day-num">${day}</span>
+            <div class="ev-cal-dots">
+              ${dots}
+              ${evList.length > 0 ? `<span class="ev-cal-count-tag">${evList.length}</span>` : ''}
+            </div>
+          </div>
+        `);
+      }
+      calGridEl.innerHTML = cells.join("");
+      renderCalAgenda(selectedCalDate);
+    }
+
+    calGridEl?.addEventListener("click", (e) => {
+      const cell = e.target.closest(".ev-cal-cell[data-cal-date]");
+      if (!cell) return;
+      selectedCalDate = cell.dataset.calDate;
+      renderCalendar();
+    });
+    document.getElementById("evCalPrevBtn")?.addEventListener("click", () => {
+      calCursor = new Date(calCursor.getFullYear(), calCursor.getMonth() - 1, 1);
+      renderCalendar();
+    });
+    document.getElementById("evCalNextBtn")?.addEventListener("click", () => {
+      calCursor = new Date(calCursor.getFullYear(), calCursor.getMonth() + 1, 1);
+      renderCalendar();
+    });
+    document.getElementById("evCalTodayBtn")?.addEventListener("click", () => {
+      calCursor = new Date(todayStr + "T00:00:00");
+      selectedCalDate = todayStr;
+      renderCalendar();
+    });
+    renderCalendar();
 
     // My Event Details & Attendees Modal
     const modalOverlay = document.getElementById("myEventModalOverlay");
@@ -981,6 +1292,11 @@
 
         modalBody.innerHTML = `
           <img class="my-event-modal-banner" src="${escapeHtml(ev.banner || "/img/placeholder-event.svg")}" alt="${escapeHtml(ev.title)}" />
+          <div style="display:flex;justify-content:flex-end;">
+            <a href="/events/${encodeURIComponent(ev.id)}/ics" class="btn-ics-sm">
+              <i class="fa-regular fa-calendar-plus"></i> Add to Calendar (.ics)
+            </a>
+          </div>
           <div class="my-event-detail-grid">
             <div class="my-event-detail-item">
               <div class="my-event-detail-label">Schedule</div>

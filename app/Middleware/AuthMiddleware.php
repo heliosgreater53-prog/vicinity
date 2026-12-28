@@ -25,6 +25,21 @@ class AuthMiddleware implements Middleware
             return redirect('/login');
         }
 
+        $user = auth()->user();
+        if ($user && $user->isSuspended()) {
+            $reason = trim((string) ($user->ban_reason ?? ''));
+            $until  = !empty($user->suspended_until) ? date('M j, Y', strtotime((string) $user->suspended_until)) : null;
+            $msg    = 'Your account is suspended' . ($until ? " until {$until}" : '') . ($reason !== '' ? ": {$reason}" : '.');
+            auth()->logout();
+            if (str_starts_with($request->uri(), '/api/')) {
+                return (new Response('', 403))->json(['error' => $msg], 403);
+            }
+            /** @var Session $session */
+            $session = app(Session::class);
+            $session->flash('error', $msg);
+            return redirect('/login');
+        }
+
         return null;
     }
 }

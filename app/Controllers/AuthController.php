@@ -44,6 +44,23 @@ class AuthController extends Controller
 
         $loggedInUser = auth()->user();
         if ($loggedInUser) {
+            if ($loggedInUser->isSuspended()) {
+                $reason = trim((string) ($loggedInUser->ban_reason ?? ''));
+                $until  = !empty($loggedInUser->suspended_until) ? date('M j, Y', strtotime((string) $loggedInUser->suspended_until)) : null;
+                auth()->logout();
+                session()->flash('error', 'Your account is suspended' . ($until ? " until {$until}" : '') . ($reason !== '' ? ": {$reason}" : '.'));
+                session()->flash('_old_email', $email);
+                return $this->back();
+            }
+
+            if (!empty($loggedInUser->is_suspended)) {
+                $loggedInUser->update([
+                    'is_suspended'    => 0,
+                    'suspended_until' => null,
+                    'ban_reason'      => null,
+                ]);
+            }
+
             NotificationService::notifyUser((int) $loggedInUser->id, [
                 'title'      => 'Security notice: New sign-in detected',
                 'message'    => 'Your account was signed in on ' . date('M j, Y \a\t g:i A') . '. Review security settings anytime.',

@@ -83,7 +83,7 @@ class PeopleController extends Controller
             $pdo = Database::getInstance()->getPdo();
 
             $uStmt = $pdo->prepare(
-                "SELECT id, name, handle, email, phone, avatar, bio, location, lga, last_seen_at, created_at,
+                "SELECT id, name, handle, email, phone, avatar, bio, location, lga, is_verified, profile_flair, last_seen_at, created_at,
                         CASE
                           WHEN last_seen_at IS NOT NULL
                            AND last_seen_at >= DATE_SUB(NOW(), INTERVAL 5 MINUTE)
@@ -268,6 +268,8 @@ class PeopleController extends Controller
                 'community_label' => $targetUserObj->communityLabel(),
                 'location'        => $uRow['location'] ?: null,
                 'lga'             => $uRow['lga'] ?: null,
+                'is_verified'     => (bool) ($uRow['is_verified'] ?? false),
+                'profile_flair'   => !empty($uRow['profile_flair']) ? (string) $uRow['profile_flair'] : null,
                 'email'           => $showEmail ? ($uRow['email'] ?: null) : null,
                 'phone'           => $showPhone ? ($uRow['phone'] ?: null) : null,
                 'is_online'       => $isOnline,
@@ -280,9 +282,162 @@ class PeopleController extends Controller
                 'mutual_count'    => $mutualCount,
             ];
 
+            // Active Store listings for this user
+            $storeListings = [];
+            try {
+                $sStmt = $pdo->prepare(
+                    "SELECT id, title, price, listing_type, condition_grade, location, images_json, status, created_at
+                       FROM store_items
+                      WHERE user_id = :tid AND status != 'sold'
+                      ORDER BY created_at DESC, id DESC
+                      LIMIT 8"
+                );
+                $sStmt->execute([':tid' => $targetId]);
+                foreach ($sStmt->fetchAll(\PDO::FETCH_ASSOC) as $sr) {
+                    $imgs = json_decode((string) ($sr['images_json'] ?? '[]'), true);
+                    $thumb = (is_array($imgs) && !empty($imgs[0])) ? (string) $imgs[0] : '/img/placeholder-cover.svg';
+                    $ltype = (string) ($sr['listing_type'] ?? 'sell');
+                    $priceLabel = match ($ltype) {
+                        'free'  => 'Free',
+                        'swap'  => 'Swap / Trade',
+                        default => '₦' . number_format((float) ($sr['price'] ?? 0), 0),
+                    };
+                    $storeListings[] = [
+                        'id'          => (int) $sr['id'],
+                        'title'       => (string) $sr['title'],
+                        'price_label' => $priceLabel,
+                        'status'      => (string) ($sr['status'] ?? 'active'),
+                        'location'    => (string) ($sr['location'] ?? ''),
+                        'thumb'       => $thumb,
+                    ];
+                }
+            } catch (\Throwable) {}
+
+            // Past giveaway wins for this user
+            $giveawayWins = [];
+            try {
+                $gwStmt = $pdo->prepare(
+                    "SELECT g.id, g.title, g.prize_name, g.location, g.image_url, g.ended_at,
+                            u.name AS host_name
+                       FROM store_giveaway_entries e
+                       JOIN store_giveaways g ON g.id = e.giveaway_id
+                       JOIN users u ON u.id = g.user_id
+                      WHERE e.user_id = :tid AND e.is_winner = 1
+                      ORDER BY g.ended_at DESC, g.id DESC
+                      LIMIT 8"
+                );
+                $gwStmt->execute([':tid' => $targetId]);
+                foreach ($gwStmt->fetchAll(\PDO::FETCH_ASSOC) as $gw) {
+                    $giveawayWins[] = [
+                        'id'         => (int) $gw['id'],
+                        'title'      => (string) $gw['title'],
+                        'prize_name' => (string) $gw['prize_name'],
+                        'location'   => (string) $gw['location'],
+                        'image_url'  => $gw['image_url'] ?: null,
+                        'host_name'  => (string) $gw['host_name'],
+                        'ended_label'=> !empty($gw['ended_at']) ? date('M j, Y', strtotime((string) $gw['ended_at'])) : 'Winner',
+                    ];
+                }
+            } catch (\Throwable) {}
+
+            // Earned Community Badges
+            $badges = [];
+            if ($profile['is_verified']) {
+                $badges[] = ['label' => 'Verified Neighbor', 'icon' => 'fa-circle-check', 'tone' => 'sky'];
+            }
+            try {
+                $gaHostCnt = (int) $pdo->query("SELECT COUNT(*) FROM store_giveaways WHERE user_id = {$targetId}")->fetchColumn();
+                if ($gaHostCnt > 0) {
+                    $badges[] = ['label' => 'Giveaway Host', 'icon' => 'fa-gift', 'tone' => 'amber'];
+                }
+            } catch (\Throwable) {}
+            try {
+                $revCnt = (int) $pdo->query("SELECT COUNT(*) FROM business_reviews WHERE user_id = {$targetId}")->fetchColumn();
+                if ($revCnt >= 2) {
+                    $badges[] = ['label' => 'Top Reviewer', 'icon' => 'fa-star', 'tone' => 'gold'];
+                }
+            } catch (\Throwable) {}
+            if (count($hostedEvents) > 0) {
+                $badges[] = ['label' => 'Event Organizer', 'icon' => 'fa-calendar-check', 'tone' => 'emerald'];
+            }
+            $isAdminComm = false;
+            foreach ($communities as $cm) {
+                if (($cm['member_role'] ?? '') === 'admin' || (int) ($cm['user_id'] ?? 0) === $targetId) {
+                    $isAdminComm = true;
+                    break;
+                }
+            }
+            if ($isAdminComm) {
+                $badges[] = ['label' => 'Community Leader', 'icon' => 'fa-shield-halved', 'tone' => 'indigo'];
+            }
+
+            // Recent public posts authored by this user
+            $userPosts = [];
+            try {
+                $upStmt = $pdo->prepare(
+                    "SELECT id, post_type, title, content, media_url, likes_count, comments_count, boosted_until, created_at
+                       FROM posts
+                      WHERE user_id = :tid AND deleted_at IS NULL AND feed = 'main' AND is_anonymous = 0
+                      ORDER BY (boosted_until IS NOT NULL AND boosted_until > NOW()) DESC, created_at DESC, id DESC
+                      LIMIT 10"
+                );
+                $upStmt->execute([':tid' => $targetId]);
+                foreach ($upStmt->fetchAll(\PDO::FETCH_ASSOC) as $pr) {
+                    $typeKey   = strtolower(trim((string) ($pr['post_type'] ?? 'general')));
+                    $typeLabel = \App\Models\Post::TYPE_LABELS[$typeKey] ?? 'General';
+                    $content   = trim(preg_replace('/\s+/', ' ', (string) ($pr['content'] ?? '')));
+                    $userPosts[] = [
+                        'id'             => (int) $pr['id'],
+                        'type_label'     => $typeLabel,
+                        'title'          => !empty($pr['title']) ? (string) $pr['title'] : null,
+                        'excerpt'        => mb_strlen($content) > 140 ? mb_substr($content, 0, 140) . '…' : $content,
+                        'media_url'      => $pr['media_url'] ?: null,
+                        'likes_count'    => (int) ($pr['likes_count'] ?? 0),
+                        'comments_count' => (int) ($pr['comments_count'] ?? 0),
+                        'is_boosted'     => !empty($pr['boosted_until']) && strtotime((string) $pr['boosted_until']) > time(),
+                        'date_label'     => !empty($pr['created_at']) ? date('M j, Y', strtotime((string) $pr['created_at'])) : '',
+                    ];
+                }
+            } catch (\Throwable) {}
+
+            // Published news reports authored by this user
+            $userNews = [];
+            try {
+                $unStmt = $pdo->prepare(
+                    "SELECT id, headline, summary, category, area, is_breaking, helpful_count, created_at
+                       FROM news_articles
+                      WHERE user_id = :tid
+                      ORDER BY created_at DESC, id DESC
+                      LIMIT 8"
+                );
+                $unStmt->execute([':tid' => $targetId]);
+                $nowTs = time();
+                foreach ($unStmt->fetchAll(\PDO::FETCH_ASSOC) as $nr) {
+                    $ts = strtotime((string) ($nr['created_at'] ?? '')) ?: $nowTs;
+                    $userNews[] = [
+                        'id'            => (int) $nr['id'],
+                        'headline'      => (string) $nr['headline'],
+                        'summary'       => (string) ($nr['summary'] ?? ''),
+                        'category'      => (string) ($nr['category'] ?? 'Local'),
+                        'area'          => (string) ($nr['area'] ?? ''),
+                        'is_breaking'   => !empty($nr['is_breaking']) && (($nowTs - $ts) <= 10 * 3600),
+                        'helpful_count' => (int) ($nr['helpful_count'] ?? 0),
+                        'date_label'    => date('M j, Y', $ts),
+                    ];
+                }
+            } catch (\Throwable) {}
+
+            $pointsSummary = \App\Services\PointsService::summaryForUser($targetId);
+
             return $this->view('people.show', [
                 'title'         => $profile['name'] . ' – Profile – Vicinity',
                 'profile'       => $profile,
+                'pointsSummary' => $pointsSummary,
+                'badges'        => $badges,
+                'userPosts'     => $userPosts,
+                'userNews'      => $userNews,
+                'storeListings' => $storeListings,
+                'giveawayWins'  => $giveawayWins,
                 'businesses'    => $businesses,
                 'hostedEvents'  => $hostedEvents,
                 'communities'   => $communities,
@@ -1037,19 +1192,18 @@ class PeopleController extends Controller
                 }
             }
 
-            // 3. Load all registered users (except current user)
+            // 3. Load all registered users (including current user, tagged is_self)
             $uStmt = $pdo->prepare(
-                "SELECT id, name, handle, avatar, bio, location, lga, last_seen_at,
+                "SELECT id, name, handle, avatar, bio, location, lga, is_verified, last_seen_at,
+                        (id = :self_uid) AS is_self,
                         CASE
-                          WHEN last_seen_at IS NOT NULL
-                           AND last_seen_at >= DATE_SUB(NOW(), INTERVAL 5 MINUTE)
+                          WHEN id = :self_uid2 OR (last_seen_at IS NOT NULL AND last_seen_at >= DATE_SUB(NOW(), INTERVAL 5 MINUTE))
                           THEN 1 ELSE 0
                         END AS is_online
                    FROM users
-                  WHERE id != :uid
-                  ORDER BY is_online DESC, name ASC"
+                  ORDER BY is_self DESC, is_online DESC, name ASC"
             );
-            $uStmt->execute([':uid' => $userId]);
+            $uStmt->execute([':self_uid' => $userId, ':self_uid2' => $userId]);
             $rows = $uStmt->fetchAll(\PDO::FETCH_ASSOC);
 
             $nameById = [];
@@ -1064,19 +1218,22 @@ class PeopleController extends Controller
             $qLower   = mb_strtolower(ltrim($q, '@'));
 
             foreach ($rows as $r) {
-                $uid = (int) $r['id'];
-                if (isset($blockedMap[$uid])) {
+                $uid    = (int) $r['id'];
+                $isSelf = ($uid === $userId);
+                if (!$isSelf && isset($blockedMap[$uid])) {
                     continue;
                 }
 
                 $uObj        = User::hydrate($r);
                 $cleanHandle = $this->cleanHandle($r['handle'] ?? null);
-                $isFriend    = isset($myFriends[$uid]);
+                $isFriend    = !$isSelf && isset($myFriends[$uid]);
 
                 $relation  = 'none';
                 $requestId = null;
                 $reqAgo    = null;
-                if ($isFriend) {
+                if ($isSelf) {
+                    $relation = 'self';
+                } elseif ($isFriend) {
                     $relation = 'friend';
                 } elseif (isset($incomingPending[$uid])) {
                     $relation  = 'incoming_pending';
@@ -1088,21 +1245,26 @@ class PeopleController extends Controller
                 }
 
                 // Mutual friends between current user and this candidate
-                $theirFriends = $friendMap[$uid] ?? [];
-                $mutualIds = [];
-                foreach ($myFriends as $fid => $_) {
-                    if ($fid !== $uid && isset($theirFriends[$fid])) {
-                        $mutualIds[] = $fid;
+                $mutualIds   = [];
+                $mutualNames = [];
+                if (!$isSelf) {
+                    $theirFriends = $friendMap[$uid] ?? [];
+                    foreach ($myFriends as $fid => $_) {
+                        if ($fid !== $uid && isset($theirFriends[$fid])) {
+                            $mutualIds[] = $fid;
+                        }
                     }
+                    $mutualNames = array_values(array_filter(array_map(
+                        fn (int $fid) => $nameById[$fid] ?? null,
+                        array_slice($mutualIds, 0, 2)
+                    )));
                 }
-                $mutualNames = array_values(array_filter(array_map(
-                    fn (int $fid) => $nameById[$fid] ?? null,
-                    array_slice($mutualIds, 0, 2)
-                )));
 
                 $isOnline = (bool) $r['is_online'];
                 $item = [
                     'id'              => $uid,
+                    'is_self'         => $isSelf,
+                    'is_verified'     => (bool) ($r['is_verified'] ?? false),
                     'name'            => (string) $r['name'],
                     'handle'          => $cleanHandle,
                     'initials'        => strtoupper(mb_substr((string) $r['name'], 0, 2)),
@@ -1110,7 +1272,7 @@ class PeopleController extends Controller
                     'bio'             => $r['bio'] ?: null,
                     'community_label' => $uObj->communityLabel(),
                     'is_online'       => $isOnline,
-                    'status_label'    => $this->presenceLabel($isOnline, $r['last_seen_at'] ?? null),
+                    'status_label'    => $isSelf ? 'Online' : $this->presenceLabel($isOnline, $r['last_seen_at'] ?? null),
                     'relation'        => $relation,
                     'request_id'      => $requestId,
                     'requested_ago'   => $reqAgo,
@@ -1134,7 +1296,7 @@ class PeopleController extends Controller
                     }
                 }
 
-                if (!$isFriend && count($mutualIds) > 0) {
+                if (!$isSelf && !$isFriend && count($mutualIds) > 0) {
                     $mayKnow[] = $item;
                 } else {
                     $discover[] = $item;
